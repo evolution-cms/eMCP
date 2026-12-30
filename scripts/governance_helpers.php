@@ -39,7 +39,7 @@ function governance_parse_toolset(string $toolsetPath): array
             continue;
         }
 
-        if (str_starts_with($trimmed, '### 4.3') || str_starts_with($trimmed, '### 4.4')) {
+        if (str_starts_with($trimmed, '### 4.3') || str_starts_with($trimmed, '### 4.4') || str_starts_with($trimmed, '### 4.5')) {
             $mode = 'additional';
             continue;
         }

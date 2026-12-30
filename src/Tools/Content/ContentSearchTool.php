@@ -6,6 +6,7 @@ namespace EvolutionCMS\eMCP\Tools\Content;
 
 use EvolutionCMS\eMCP\Contracts\ToolArguments\ContentSearchArgs;
 use EvolutionCMS\eMCP\Contracts\ToolArguments\PagingArgs;
+use EvolutionCMS\eMCP\Support\LegacyTime;
 use EvolutionCMS\Models\SiteContent;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -14,7 +15,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('evo.content.search')]
-#[Description('Search visible documents using field filters, template, publication state, TV values or tags. Use evo.content.get for a known ID or evo.content.tree for a fixed tree relationship.')]
+#[Description('Search visible documents using field filters, template, publication state, publication schedule, TV values or tags. Use evo.content.get for a known ID or evo.content.tree for a fixed tree relationship.')]
 /** Search accessible documents using structured filters and deterministic paging. */
 class ContentSearchTool extends BaseContentTool
 {
@@ -27,6 +28,7 @@ class ContentSearchTool extends BaseContentTool
             'parent' => ['nullable', 'integer', 'min:0'],
             'published' => ['nullable', 'boolean'],
             'deleted' => ['nullable', 'boolean'],
+            'scheduled' => ['nullable', 'boolean'],
             'template' => ['nullable', 'integer', 'min:0'],
             'hidemenu' => ['nullable', 'boolean'],
             'depth' => ['nullable', 'integer', 'min:1'],
@@ -74,6 +76,7 @@ class ContentSearchTool extends BaseContentTool
                 isset($validated['order_by']) ? (string)$validated['order_by'] : null,
                 isset($validated['order_dir']) ? (string)$validated['order_dir'] : null,
                 isset($validated['order_by_date']) ? (string)$validated['order_by_date'] : null,
+                $this->booleanOrNull($validated['scheduled'] ?? null) ?? false,
             ),
         ];
     }
@@ -106,6 +109,13 @@ class ContentSearchTool extends BaseContentTool
             $query->where('deleted', 0);
         }
         $this->applyManagerAccess($query);
+
+        if ($args->scheduled) {
+            $now = LegacyTime::now();
+            $query->where(static function ($dates) use ($now): void {
+                $dates->where('pub_date', '>', $now)->orWhere('unpub_date', '>', $now);
+            });
+        }
 
         if ($args->template !== null) {
             $query->where('template', $args->template);
@@ -152,8 +162,17 @@ class ContentSearchTool extends BaseContentTool
         /** @var ContentSearchArgs $args */
         $args = $validated['args'];
 
+        $items = $this->projectItems($queryResult, $args->withTvNames);
+        if ($args->scheduled) {
+            foreach ($items as &$item) {
+                $item['publish_at'] = LegacyTime::iso((int)($item['pub_date'] ?? 0));
+                $item['unpublish_at'] = LegacyTime::iso((int)($item['unpub_date'] ?? 0));
+            }
+            unset($item);
+        }
+
         return [
-            'items' => $this->projectItems($queryResult, $args->withTvNames),
+            'items' => $items,
             'limit' => $args->paging->limit,
             'offset' => $args->paging->offset,
         ];
@@ -182,6 +201,8 @@ class ContentSearchTool extends BaseContentTool
                 ->description('Ancestor ID to scope the search to its descendants. Omit to search the site.'),
             'published' => $schema->boolean()->nullable()->description('Filter by publication state, subject to caller visibility.'),
             'deleted' => $schema->boolean()->nullable()->default(false)->description('Select trashed documents when true. Defaults to live documents.'),
+            'scheduled' => $schema->boolean()->nullable()->default(false)
+                ->description('True lists only documents waiting to be published or unpublished, with publish_at and unpublish_at as ISO 8601. Change the time with evo.write.content.update.'),
             'template' => $schema->integer()->min(0)->nullable()->description('Filter by template ID.'),
             'hidemenu' => $schema->boolean()->nullable()->description('Filter by the Hide from menu flag.'),
             'depth' => $schema->integer()->min(1)->nullable()

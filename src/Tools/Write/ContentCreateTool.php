@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EvolutionCMS\eMCP\Tools\Write;
 
+use EvolutionCMS\eMCP\Support\LegacyTime;
 use EvolutionCMS\eMCP\Support\ToolContract;
 
 use EvolutionCMS\DocumentManager\Facades\DocumentManager;
@@ -34,13 +35,22 @@ class ContentCreateTool extends BaseWriteTool
 
         $parent = (int)$validated['parent'];
         // validate() keeps only the keys that have nested rules (fields.pagetitle), so read the raw map.
-        $fields = $this->pickFields((array)$request->get('fields', []), ContentUpdateTool::WRITABLE_FIELDS);
+        $fields = LegacyTime::publication($this->pickFields((array)$request->get('fields', []), ContentUpdateTool::WRITABLE_FIELDS));
         unset($fields['parent']);
         $tvs = (array)($validated['tvs'] ?? []);
 
         $this->requirePermission('new_document');
-        if (!empty($fields['published'])) {
+        if (!empty($fields['published']) || !empty($fields['pub_date']) || !empty($fields['unpub_date'])) {
             $this->requirePermission('publish_document');
+        }
+        // DocumentManager::create() reads dates as the manager form sends them; a number would turn
+        // into "in the past" and publish the document at once.
+        foreach (['pub_date', 'unpub_date'] as $field) {
+            if (!empty($fields[$field])) {
+                $fields[$field] = evo()->toDateFormat($fields[$field]);
+            } else {
+                unset($fields[$field]);
+            }
         }
 
         if ($parent > 0) {
@@ -119,6 +129,8 @@ class ContentCreateTool extends BaseWriteTool
             'parent' => $schema->integer()->min(0)->required()->description('Parent document id, 0 for the site root'),
             'fields' => $schema->object([
                 'pagetitle' => $schema->string()->required()->description('Title of the new document.'),
+                'pub_date' => $schema->union(['string', 'integer'])->description('When to publish: ISO 8601, in the site timezone unless it carries an offset. Requires publish_document.'),
+                'unpub_date' => $schema->union(['string', 'integer'])->description('When to unpublish: ISO 8601. Requires publish_document.'),
             ])->required()->description('Document columns. Select the parent with the top-level parent argument. Allowed: ' . implode(', ', ContentUpdateTool::WRITABLE_FIELDS)),
             'tvs' => $schema->object()->nullable()->description('TV values keyed by name for the chosen template.'),
         ];

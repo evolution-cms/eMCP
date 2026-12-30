@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EvolutionCMS\eMCP\Tools\Write;
 
+use EvolutionCMS\eMCP\Support\LegacyTime;
 use EvolutionCMS\eMCP\Support\SLangSync;
 use EvolutionCMS\eMCP\Support\ToolContract;
 
@@ -40,13 +41,13 @@ class ContentUpdateTool extends BaseWriteTool
             'id' => ['required', 'integer', 'min:1'],
             'fields' => ['nullable', 'array'],
             'fields.published' => ['sometimes', 'required', 'boolean'],
-            'fields.pub_date' => ['sometimes', 'required', 'integer', 'min:0'],
-            'fields.unpub_date' => ['sometimes', 'required', 'integer', 'min:0'],
+            'fields.pub_date' => ['sometimes', 'required'],
+            'fields.unpub_date' => ['sometimes', 'required'],
             'tvs' => ['nullable', 'array'],
         ]);
 
         $id = (int)$validated['id'];
-        $fields = $this->pickFields((array)$request->get('fields', []), self::WRITABLE_FIELDS);
+        $fields = LegacyTime::publication($this->pickFields((array)$request->get('fields', []), self::WRITABLE_FIELDS));
         $tvs = (array)($validated['tvs'] ?? []);
 
         if ($fields === [] && $tvs === []) {
@@ -159,8 +160,8 @@ class ContentUpdateTool extends BaseWriteTool
             'id' => $schema->integer()->min(1)->required()->description('ID of the existing document to edit.'),
             'fields' => $schema->object([
                 'published' => $schema->union(['boolean', 'integer'])->enum([true, false, 0, 1])->description('Publication state. Changing it requires publish_document.'),
-                'pub_date' => $schema->integer()->min(0)->description('Scheduled publication timestamp. Use 0 to clear.'),
-                'unpub_date' => $schema->integer()->min(0)->description('Scheduled unpublication timestamp. Use 0 to clear.'),
+                'pub_date' => $schema->union(['string', 'integer'])->description('When to publish: ISO 8601, in the site timezone unless it carries an offset, or 0 to clear. A future date hides the document until then, as in the manager.'),
+                'unpub_date' => $schema->union(['string', 'integer'])->description('When to unpublish: ISO 8601 like pub_date, or 0 to clear.'),
             ])->nullable()->description('Document columns to change. Provide fields, TVs or both. Allowed: ' . implode(', ', self::WRITABLE_FIELDS)),
             'tvs' => $schema->object()->nullable()->description('TV values keyed by names assigned to the final template. A list value is stored using the || separator.'),
         ];

@@ -69,7 +69,7 @@ foreach ($classes as $class) {
 
 $contract = governance_parse_toolset($root . '/TOOLSET.md');
 assertContract($contract['toolset_version'] === ToolContract::VERSION, 'Documented version differs from runtime');
-assertContract(count($toolNames) === 14 && $contract['canonical_tools'] === $toolNames,
+assertContract(count($toolNames) === 16 && $contract['canonical_tools'] === $toolNames,
     'The registered Evo tools differ from the canonical toolset');
 
-echo "All 14 Evo definitions serialize with documented input and output schemas.\n";
+echo "All 16 Evo definitions serialize with documented input and output schemas.\n";

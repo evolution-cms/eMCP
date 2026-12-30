@@ -10,6 +10,19 @@
 
 [![TV-aware search and tree navigation](https://raw.githubusercontent.com/elcreator/videoassets/main/evo-mcp/06-read-tvs-navigation.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/evo-mcp/06-read-tvs-navigation.mp4)
 
+## Logs, settings and the publication schedule
+- `evo.logs`: `type: manager` shows who did what in the manager (permission `logs`), `type: events` shows errors, warnings and notices of the site (permission `view_eventlog`). Pass `id` for the full text of one event. Credentials are masked where eMCP recognises them, so treat the log as sensitive all the same.
+- `evo.settings`: reads the system settings and the versions and state of Evo, PHP, OPcache and the database (permission `settings`). `set` changes settings and needs write tools on and the `mcp:write` scope. By default only everyday settings are writable: site name and status, start and error pages, defaults for new documents, friendly URLs, timezone, image sizes. Add your own in `core/custom/config/cms/settings/eMCP.php`:
+
+```php
+'domain' => ['settings' => ['writable' => ['client_*']]],
+```
+
+  Security, code, file, mail and secret settings are refused even when listed there.
+- `evo.content.search` with `scheduled: true` lists what will be published or unpublished and when. Change the time with `evo.write.content.update`: `{"id": 12, "fields": {"pub_date": "2027-01-31T09:00"}}`; `0` clears it.
+
+These tools are listed only for managers with the permission, on every existing token too. Keep one off for the whole site with `security.deny_tools`.
+
 ## Write tools
 `evo.write.content.update|create|publish`, `evo.write.elements.save`, `evo.write.cache.clear`
 plus the read tools `evo.elements.list|get`. Each one re-checks the manager permission of the

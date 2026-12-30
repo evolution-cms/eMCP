@@ -100,6 +100,21 @@ Code field per type: `content` (template), `default_text` (tv), `snippet` (chunk
 `evo.model.get`: `model`, `id`. Only allowlisted fields are returned; `password`, `cachepwd`,
 `verified_key`, `refresh_token`, `access_token` and `sessionid` are never included.
 
+## Logs and settings
+
+| Tool | Arguments | Permission |
+|---|---|---|
+| `evo.logs` | `type`: `manager` or `events`; `id`, `user`, `search`, `from`, `to`, `limit` (default 20, max 100), `offset`; `action` (manager), `level`: `info`, `warning`, `error`, `mail` (events) | `logs` for `manager`, `view_eventlog` for `events` |
+| `evo.settings` | none, or `names` for full values; `set`: `{"site_name": "Acme"}` to change | `settings`; `set` also needs `enable_write_tools` and `mcp:write` |
+
+An event in a list carries an excerpt; read it with `id` when `text_truncated` is true. Settings that
+read with `writable: false` can be changed only in the manager. `set` returns the previous values:
+keep them to undo.
+
+`pub_date` and `unpub_date` take ISO 8601 (`2027-01-31T09:00` is in the site timezone) or 0 to clear.
+A future `pub_date` hides the document until then. Reads return the stored integers;
+`evo.content.search` with `scheduled: true` adds `publish_at` and `unpublish_at` in ISO 8601.
+
 ## Responses
 
 ```json

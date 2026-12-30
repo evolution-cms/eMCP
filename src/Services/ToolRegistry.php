@@ -9,6 +9,7 @@ use EvolutionCMS\eMCP\Contracts\ExecutesCode;
 use EvolutionCMS\eMCP\Contracts\RequiresPermission;
 use EvolutionCMS\eMCP\Contracts\ToolProvider;
 use EvolutionCMS\eMCP\Contracts\WritesSite;
+use EvolutionCMS\eMCP\Servers\ContentServer;
 use EvolutionCMS\eMCP\Support\BackendCode;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -40,6 +41,8 @@ final class ToolRegistry
         'evo.write.content.create' => false,
         'evo.write.content.publish' => false,
         'evo.write.cache.clear' => false,
+        // Only a call with `set` writes, but annotations describe the tool, not a call.
+        'evo.settings' => true,
     ];
 
     /** @var array<string, array<int, class-string>> handle => classes from providers, in order */
@@ -99,13 +102,18 @@ final class ToolRegistry
 
     /**
      * True when the tool is known to change the site: eMCP's own evo.write.* tools, or a
-     * contributed tool implementing WritesSite.
+     * contributed tool implementing WritesSite. evo.settings writes only when the call passes `set`.
+     *
+     * @param  array<string, mixed>  $arguments
      */
-    public function isWriteTool(string $toolName): bool
+    public function isWriteTool(string $toolName, array $arguments = []): bool
     {
         $toolName = trim($toolName);
         if (str_starts_with($toolName, 'evo.write.')) {
             return true;
+        }
+        if ($toolName === 'evo.settings') {
+            return !in_array($arguments['set'] ?? null, [null, []], true);
         }
 
         $class = $this->classFor($toolName);
@@ -225,7 +233,28 @@ final class ToolRegistry
      */
     public function classFor(string $toolName): ?string
     {
-        return $this->served[$toolName] ?? $this->index()['names'][$toolName] ?? null;
+        return $this->served[$toolName] ?? $this->index()['names'][$toolName] ?? self::builtin($toolName);
+    }
+
+    /**
+     * eMCP's own tool of that name, so its RequiresPermission counts before a server is built.
+     *
+     * @return class-string|null
+     */
+    private static function builtin(string $toolName): ?string
+    {
+        static $names = null;
+        if (!str_starts_with($toolName, 'evo.') || !class_exists(ContentServer::class)) {
+            return null;
+        }
+        if ($names === null) {
+            $names = [];
+            foreach ((new ReflectionClass(ContentServer::class))->getDefaultProperties()['tools'] as $class) {
+                $names[(string)self::resolveName($class)] = $class;
+            }
+        }
+
+        return $names[$toolName] ?? null;
     }
 
     /**

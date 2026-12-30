@@ -44,6 +44,12 @@
       },
       {
         "name": "evo.write.cache.clear"
+      },
+      {
+        "name": "evo.logs"
+      },
+      {
+        "name": "evo.settings"
       }
     ]
   }

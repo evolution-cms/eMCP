@@ -49,7 +49,7 @@ final class SecurityPolicy
         }
 
         if (
-            $this->isWriteToolDenied($toolName)
+            $this->isWriteToolDenied($toolName, $arguments)
             || $this->isDestructiveToolDenied($toolName)
             || $this->isCodeWriteDenied($toolName, $arguments)
         ) {
@@ -154,13 +154,16 @@ final class SecurityPolicy
         return false;
     }
 
-    public function isWriteToolDenied(string $toolName): bool
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    public function isWriteToolDenied(string $toolName, array $arguments = []): bool
     {
         if ((bool)config('cms.settings.eMCP.security.enable_write_tools', false)) {
             return false;
         }
 
-        return $this->isWriteTool($toolName);
+        return $this->isWriteTool($toolName, $arguments);
     }
 
     public function isDestructiveToolDenied(string $toolName): bool
@@ -264,14 +267,16 @@ final class SecurityPolicy
 
     /**
      * eMCP's own evo.write.* tools, plus contributed tools marked WritesSite.
+     *
+     * @param  array<string, mixed>  $arguments
      */
-    public function isWriteTool(string $toolName): bool
+    public function isWriteTool(string $toolName, array $arguments = []): bool
     {
         if (str_starts_with(trim($toolName), 'evo.write.')) {
             return true;
         }
 
-        return $this->registry()?->isWriteTool($toolName) ?? false;
+        return $this->registry()?->isWriteTool($toolName, $arguments) ?? false;
     }
 
     private function registry(): ?ToolRegistry

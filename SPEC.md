@@ -669,6 +669,7 @@ Sensitive-field policy (MUST):
 ## 10.5 Tool authorization matrix
 - `evo.content.*` and `evo.model.*` read tools require `emcp` (manager mode).
 - `evo.content.*` and `evo.model.*` read tools require `mcp:read` (API mode).
+- `evo.logs` requires `logs` or `view_eventlog`, by the log it reads; `evo.settings` requires `settings`. A call of `evo.settings` with `set` is a mutating call.
 - Mutating tools (if introduced later) MUST live under explicit write namespace (e.g. `evo.write.*`).
 - Mutating tools require `security.enable_write_tools=true`.
 - Mutating tools require `emcp_manage` (manager mode).

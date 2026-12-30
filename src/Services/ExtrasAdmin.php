@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EvolutionCMS\eMCP\Services;
 
 use EvolutionCMS\eMCP\Support\JsonRpcPayload;
+use EvolutionCMS\eMCP\Support\SecretText;
 use EvolutionCMS\eMCP\Support\TransportError;
 use EvolutionCMS\Services\Store\CatalogService;
 use EvolutionCMS\Services\Store\StoreContextService;
@@ -165,9 +166,7 @@ final class ExtrasAdmin
 
     private function logMessage(string $message): string
     {
-        $message = preg_replace('~(https?://)[^/\s@]+@~i', '$1[redacted]@', $message) ?? '';
-        $message = preg_replace('~(\bBearer\s+)\S+~i', '$1[redacted]', $message) ?? '';
-        $message = preg_replace('~([?&](?:access_token|token|api_key|password|signature)=)[^&\s]+~i', '$1[redacted]', $message) ?? '';
+        $message = SecretText::mask($message);
 
         return mb_strlen($message) > 4000 ? '…' . mb_substr($message, -4000) : $message;
     }

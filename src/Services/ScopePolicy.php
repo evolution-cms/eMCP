@@ -105,12 +105,14 @@ class ScopePolicy
     }
 
     /**
-     * Scope a `tools/call` needs on top of `mcp:call`, or null when the tool is not a write tool.
+     * Scope a `tools/call` needs on top of `mcp:call`, or null when it is not a write call.
+     *
+     * @param  array<string, mixed>  $arguments
      */
-    public function resolveToolScope(string $toolName): ?string
+    public function resolveToolScope(string $toolName, array $arguments = []): ?string
     {
         $isWrite = str_starts_with(trim($toolName), 'evo.write.')
-            || ($this->registry()?->isWriteTool($toolName) ?? false);
+            || ($this->registry()?->isWriteTool($toolName, $arguments) ?? false);
 
         if (!$isWrite) {
             return null;
@@ -131,7 +133,7 @@ class ScopePolicy
     {
         $scopes = [];
 
-        $writeScope = $this->resolveToolScope($toolName);
+        $writeScope = $this->resolveToolScope($toolName, $arguments);
         if ($writeScope !== null) {
             $scopes[] = $writeScope;
         }

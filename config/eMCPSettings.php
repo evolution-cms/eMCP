@@ -138,6 +138,11 @@ return [
             'max_limit' => 100,
             'max_offset' => 5000,
         ],
+        'settings' => [
+            // Settings evo.settings may write besides its own list: names or patterns, e.g. 'client_*'.
+            // Security, code, file, mail and secret settings are refused even when listed here.
+            'writable' => [],
+        ],
         'models' => [
             'max_offset' => 5000,
             'allow' => [
