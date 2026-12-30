@@ -283,6 +283,11 @@ namespace {
         {
             return 'own.dynamic';
         }
+
+        public function handle(): Response
+        {
+            return Response::text('late');
+        }
     }
 
     /** Another package's own server: nothing of it goes through ToolRegistry::register(). */
@@ -357,10 +362,13 @@ namespace {
     }
 
     /** What the server answers over HTTP. */
-    function rpc(ConsoleApp $app, string $server, string $method, array $params = []): array
+    function rpc(ConsoleApp $app, string $server, string $method, array $params = [], ?array $scopes = null): array
     {
         $body = json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => (object)$params]);
         $request = Request::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: $body);
+        if ($scopes !== null) {
+            $request->attributes->set(\EvolutionCMS\eMCP\Support\JsonRpcPayload::GRANTED_SCOPES, $scopes);
+        }
         $response = $app->build(McpManagerController::class)($request, $server);
 
         return [$response->getStatusCode(), json_decode((string)$response->getContent(), true)];
@@ -461,6 +469,15 @@ namespace {
     check($names(rpc($app, 'own', 'tools/list')) === ['own.read', 'own.save', 'own.grouped', 'own.dynamic'], 'Write tools are listed when on, the grouped one directly: ' . json_encode($names(rpc($app, 'own', 'tools/list'))));
     $saved = rpc($app, 'own', 'tools/call', ['name' => 'own.save']);
     check(($saved[1]['result']['content'][0]['text'] ?? '') === 'saved', 'And run: ' . json_encode($saved));
+
+    // A fresh registry each time: no earlier request may have taught it the runtime tool.
+    $late = static fn(array $scopes): array => rpc(site(['enable_write_tools' => true]), 'own', 'tools/call', ['name' => 'own.dynamic'], $scopes);
+    [$status, $answer] = $late(['mcp:read', 'mcp:call']);
+    check($status === 403 && str_contains(json_encode($answer), 'scope_denied'), 'A write tool added in boot() needs the write scope: ' . json_encode($answer));
+    foreach ([['mcp:call', 'mcp:write'], ['*']] as $scopes) {
+        [$status, $answer] = $late($scopes);
+        check($status === 200 && ($answer['result']['content'][0]['text'] ?? '') === 'late', 'And runs with it: ' . json_encode($answer));
+    }
 
     // Over stdio the server is built by mcp:start, without the controller.
     foreach ([[false, ['own.read']], [true, ['own.read', 'own.save', 'own.grouped']]] as [$on, $expected]) {
