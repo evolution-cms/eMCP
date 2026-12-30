@@ -81,6 +81,10 @@ class SettingsTool extends BaseWriteTool implements RequiresPermission
         }
         foreach ($values + $defaults as $name => $value) {
             $name = (string)$name;
+            if (!SiteSettings::isReadable($name)) {
+                $settings[$name] = ['value' => null, 'readable' => false, 'writable' => false];
+                continue;
+            }
             $fixed = config('cms.settings.' . $name);
             $text = $this->visible($name, (string)(is_scalar($fixed) ? $fixed : (is_scalar($value) ? $value : '')));
             $long = $names === [] && mb_strlen($text) > self::EXCERPT;
@@ -222,7 +226,7 @@ class SettingsTool extends BaseWriteTool implements RequiresPermission
     {
         return [
             'names' => $schema->array()->items($schema->string())->nullable()
-                ->description('Read only these settings, with their full values. Omit for all settings (long values are cut) and the system state.'),
+                ->description('Read only these settings, with their full values. Omit for all settings (long values are cut) and the system state. A setting with readable: false exists, but its value is not open to agents.'),
             'set' => $schema->object()->nullable()
                 ->description('Settings to change, keyed by name. Example: {"site_name":"Acme","site_status":0}. Only settings that read as writable are accepted.'),
         ];
@@ -235,7 +239,7 @@ class SettingsTool extends BaseWriteTool implements RequiresPermission
     public function outputSchema(JsonSchema $schema): array
     {
         return ToolContract::item($schema, [
-            'settings' => $schema->object()->description('Setting name to value and writable flag. Present when reading.'),
+            'settings' => $schema->object()->description('Setting name to value and writable flag; value is null with readable: false. Present when reading.'),
             'system' => $schema->object()->description('Read-only state of the installation. Present when reading all settings.'),
             'changed' => $schema->object()->description('Setting name to its previous and new value. Present when set was passed.'),
         ], nullable: false);

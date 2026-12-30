@@ -113,7 +113,9 @@ final class ToolRegistry
             return true;
         }
         if ($toolName === 'evo.settings') {
-            return !in_array($arguments['set'] ?? null, [null, []], true);
+            if (!in_array($arguments['set'] ?? null, [null, []], true)) {
+                return true;
+            }
         }
 
         $class = $this->classFor($toolName);

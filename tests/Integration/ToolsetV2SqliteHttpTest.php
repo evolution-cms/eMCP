@@ -317,7 +317,7 @@ try {
 
         return (int)$db->lastInsertId();
     };
-    $failed = $event(3, '<h3>Boom</h3><table><tr><td>REQUEST_URI</td><td>https://site.test/?token=hunter2secret&amp;page=2</td></tr></table>' . str_repeat('<p>frame</p>', 100));
+    $failed = $event(3, '<h3>Boom ' . $marker . '</h3><table><tr><td>REQUEST_URI</td><td>https://site.test/?token=hunter2secret&amp;page=2</td></tr></table>' . str_repeat('<p>frame</p>', 100));
     $mail = $event(4, 'Mail sent' . "\n<!-- EvolutionCMS mail body: " . base64_encode('https://site.test/reset-link') . ' -->');
     $events = call($url, $admin, $tools, 'evo.logs', ['type' => 'events', 'search' => $marker, 'from' => gmdate('Y-m-d\\TH:i:s\\Z', time() - 60)]);
     ids($events, [$mail, $failed], 'Events newest first');
@@ -327,6 +327,29 @@ try {
     check(!$full->text_truncated && str_contains($full->text, 'REQUEST_URI: https://site.test/?token=[redacted]&page=2'), 'Full text without markup and credentials: ' . $full->text);
     check(!str_contains(json_encode(call($url, $admin, $tools, 'evo.logs', ['type' => 'events', 'id' => $mail])), base64_encode('https://site.test/reset-link')), 'The mail body stays out');
 
+    // A search sees what the caller sees: masked values and mail bodies must not decide what it finds.
+    $search = static fn(string $text, array $more = []): object => call($url, $admin, $tools, 'evo.logs', ['type' => 'events', 'search' => $text] + $more);
+    ids($search($marker . "\nREQUEST_URI: https://site.test"), [$failed], 'Search in the text without markup');
+    ids($search('BOOM ' . $marker, ['level' => 'error']), [$failed], 'Search ignores case');
+    foreach (['hunter2secret', 'hunter2', substr(base64_encode('https://site.test/reset-link'), 0, 12), 'EvolutionCMS mail body'] as $hidden) {
+        ids($search($hidden), [], "Hidden text {$hidden} finds nothing");
+    }
+    ids($search($marker, ['limit' => 1]), [$mail], 'First page of a search');
+    ids($search($marker, ['limit' => 1, 'offset' => 1]), [$failed], 'Second page of a search');
+    check($search($marker)->meta->truncated === false, 'A complete search says so');
+    run($db, 'INSERT INTO evo_manager_log (timestamp,internalKey,username,action,itemid,itemname,message,ip,useragent) VALUES (?,?,?,?,?,?,?,?,?)',
+        [time(), $user, 'fixture', 5, '1', $marker, 'Call with api_key=hunter2manager', '127.0.0.1', '']);
+    check(call($url, $admin, $tools, 'evo.logs', ['type' => 'manager', 'search' => $marker])->meta->count === 1, 'Manager log search');
+    ids(call($url, $admin, $tools, 'evo.logs', ['type' => 'manager', 'search' => 'hunter2m']), [], 'A masked value in the manager log finds nothing');
+    $db->beginTransaction();
+    for ($i = 0; $i < 2001; $i++) {
+        $event(1, 'filler');
+    }
+    $db->commit();
+    ids($search($marker . "\nREQUEST_URI: https://site.test"), [], 'Beyond the search limit');
+    check($search($marker . "\nREQUEST_URI: https://site.test")->meta->truncated === true, 'A search that stopped early says so');
+    ids($search($marker . "\nREQUEST_URI: https://site.test", ['level' => 'error']), [$failed], 'Other filters narrow what is searched');
+
     // Settings: reading needs no write scope, a call with set does.
     run($db, 'INSERT INTO evo_role_permissions (role_id,permission) VALUES (?,?)', [$role, 'settings']);
     run($db, 'UPDATE evo_emcp_tokens SET scopes=? WHERE user_id=?', ['["mcp:read","mcp:call"]', $user]);
@@ -335,8 +358,17 @@ try {
     check($config->item->settings->site_name->writable === true, 'site_name is writable');
     call($url, $editor, $tools, 'evo.settings', ['set' => ['site_name' => 'Refused']], 'mcp:write');
     run($db, "INSERT OR REPLACE INTO evo_system_settings (setting_name,setting_value) VALUES ('smtppw','c2VjcmV0')");
-    $secret = call($url, $admin, $tools, 'evo.settings', ['names' => ['smtppw']])->item->settings->smtppw;
-    check($secret->value === '[redacted]' && $secret->writable === false, 'A secret is masked and read-only');
+    run($db, "INSERT OR REPLACE INTO evo_system_settings (setting_name,setting_value) VALUES ('shop_gateway_login','merchant-4711')");
+    foreach (['by name' => ['names' => ['smtppw', 'shop_gateway_login', 'emailsender', 'site_name']], 'in the full list' => []] as $case => $arguments) {
+        $answer = call($url, $admin, $tools, 'evo.settings', $arguments);
+        foreach (['smtppw', 'shop_gateway_login', 'emailsender'] as $closed) {
+            $entry = $answer->item->settings->$closed;
+            check($entry->value === null && $entry->readable === false && $entry->writable === false, "{$closed} {$case} shows its name only");
+        }
+        check(!str_contains(json_encode($answer), 'merchant-4711') && !str_contains(json_encode($answer), 'c2VjcmV0'), "No closed value {$case}");
+        check(is_string($answer->item->settings->site_name->value), "site_name {$case} is readable");
+    }
+    run($db, "DELETE FROM evo_system_settings WHERE setting_name IN ('shop_gateway_login','smtppw')");
     $setting = static fn(string $name): string => (string)run($db, 'SELECT setting_value FROM evo_system_settings WHERE setting_name=?', [$name])->fetchColumn();
     $siteName = $setting('site_name');
     foreach (['upload_files' => 'php', 'smtp_host' => 'mail.test', 'allow_eval' => 'always', 'ALLOW_EVAL' => 'always', 'Site_Name' => 'x', 'unknown_one' => '1', 'site_start' => 99999999, 'site_status' => 'maybe'] as $name => $value) {

@@ -104,6 +104,8 @@ return [
     'security' => [
         'allow_servers' => ['*'],
         'deny_tools' => [],
+        // evo.logs and evo.settings. Off: they are hidden and refused, also for tokens issued before.
+        'enable_system_tools' => false,
         'enable_write_tools' => false,
         // Tools that delete data (DestructiveSite). Off: they are hidden and refused.
         'enable_destructive_tools' => false,
@@ -142,6 +144,9 @@ return [
             // Settings evo.settings may write besides its own list: names or patterns, e.g. 'client_*'.
             // Security, code, file, mail and secret settings are refused even when listed here.
             'writable' => [],
+            // Settings whose values evo.settings may show besides its own list; of any other it tells
+            // only the name. The writable ones are readable too. Secret names are never shown.
+            'readable' => [],
         ],
         'models' => [
             'max_offset' => 5000,

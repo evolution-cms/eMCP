@@ -230,6 +230,8 @@ class McpDispatchController
         ];
 
         $meta['payload_hash'] = $this->idempotencyStore->payloadHash($meta);
+        // The worker has no token; null means that scopes are not enforced for this caller.
+        $meta['granted_scopes'] = $request->attributes->get(JsonRpcPayload::GRANTED_SCOPES);
 
         return $meta;
     }

@@ -168,6 +168,23 @@ class ScopePolicy
         };
     }
 
+    /**
+     * Scopes of the served tool that the caller was not granted. EnsureMcpScopes judges a call by
+     * the tool's name; a tool its server adds in boot() has no known class until the server runs.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<int, string>
+     */
+    public function missingToolScopes(Request $request, string $toolName, array $arguments): array
+    {
+        $granted = $request->attributes->get(JsonRpcPayload::GRANTED_SCOPES);
+        if (!is_array($granted) || in_array('*', $granted, true)) {
+            return [];
+        }
+
+        return array_values(array_diff($this->resolveToolScopes($toolName, $arguments), $granted));
+    }
+
     private function configuredScope(string $key, string $default): string
     {
         $scope = trim((string)config('cms.settings.eMCP.auth.' . $key, $default));

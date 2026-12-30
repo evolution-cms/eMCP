@@ -11,17 +11,22 @@
 [![TV-aware search and tree navigation](https://raw.githubusercontent.com/elcreator/videoassets/main/evo-mcp/06-read-tvs-navigation.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/evo-mcp/06-read-tvs-navigation.mp4)
 
 ## Logs, settings and the publication schedule
-- `evo.logs`: `type: manager` shows who did what in the manager (permission `logs`), `type: events` shows errors, warnings and notices of the site (permission `view_eventlog`). Pass `id` for the full text of one event. Credentials are masked where eMCP recognises them, so treat the log as sensitive all the same.
+`evo.logs` and `evo.settings` are off until an administrator turns on **Allow reading logs and settings** on the **MCP settings** page (`security.enable_system_tools`). From then on they are listed for every token and connected app whose manager has the permission, those issued earlier included.
+
+- `evo.logs`: `type: manager` shows who did what in the manager (permission `logs`), `type: events` shows errors, warnings and notices of the site (permission `view_eventlog`). Pass `id` for the full text of one event. Credentials are masked where eMCP recognises them, so treat the log as sensitive all the same. `search` looks at the text the tool shows, in the latest 2000 entries that fit the other filters; when `meta.truncated` is true, narrow `from` and `to`.
 - `evo.settings`: reads the system settings and the versions and state of Evo, PHP, OPcache and the database (permission `settings`). `set` changes settings and needs write tools on and the `mcp:write` scope. By default only everyday settings are writable: site name and status, start and error pages, defaults for new documents, friendly URLs, timezone, image sizes. Add your own in `core/custom/config/cms/settings/eMCP.php`:
 
 ```php
-'domain' => ['settings' => ['writable' => ['client_*']]],
+'domain' => ['settings' => [
+    'readable' => ['shop_currency'],
+    'writable' => ['client_*'],
+]],
 ```
 
-  Security, code, file, mail and secret settings are refused even when listed there.
+  `writable` settings are readable too. Security, code, file, mail and secret settings cannot be made writable. Values of settings outside the built-in list and `readable`, such as those of extras, are not shown: the tool answers `readable: false`. Settings whose name looks like a secret stay closed even when listed.
 - `evo.content.search` with `scheduled: true` lists what will be published or unpublished and when. Change the time with `evo.write.content.update`: `{"id": 12, "fields": {"pub_date": "2027-01-31T09:00"}}`; `0` clears it.
 
-These tools are listed only for managers with the permission, on every existing token too. Keep one off for the whole site with `security.deny_tools`.
+To keep only one of the two off, add it to `security.deny_tools`.
 
 ## Write tools
 `evo.write.content.update|create|publish`, `evo.write.elements.save`, `evo.write.cache.clear`

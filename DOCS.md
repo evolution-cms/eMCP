@@ -175,6 +175,7 @@ return [
     'security' => [
         'allow_servers' => ['*'],
         'deny_tools' => [],
+        'enable_system_tools' => false,
         'enable_write_tools' => false,
         'enable_destructive_tools' => false,
         'enable_code_tools' => false,
@@ -327,8 +328,8 @@ Markers and contracts (all optional, in `EvolutionCMS\eMCP\Contracts`):
 | `HasDefinitionRevision` | `public function definitionRevision(): string` returns a value that changes with the tool's definition, so connected clients are notified (10.4). |
 
 The markers mean the same on a server of your own (a class in `mcp.servers`), over HTTP and stdio.
-List its marked tools in `$tools`: one added in the constructor or `boot()` is hidden and refused by
-the switches and permissions too, but its scope is not checked. A write, destructive or code tool
+A tool added in the constructor or `boot()` is under the same switches, permissions and scopes as one
+listed in `$tools`. A write, destructive or code tool
 inside a `ToolSearch` group is listed directly, because calls made through the group carry no scope
 check of their own. The local `mcp:start` transport has no manager, so tools with
 `RequiresPermission` or `ExecutesCode` are not served there.

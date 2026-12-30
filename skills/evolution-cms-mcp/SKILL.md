@@ -60,8 +60,8 @@ administration (CMS installation, deployment and database backups).
    | To use | Site switch | Token scope |
    |---|---|---|
    | Read tools (`evo.content.*`, `evo.elements.list/get`, `evo.model.*`) | none | `mcp:read`, `mcp:call` |
-   | `evo.logs`, `evo.settings` without `set` | none | `mcp:read`, `mcp:call` |
-   | `evo.write.*`, `evo.settings` with `set`, and extra tools that change the site | `enable_write_tools` | `mcp:write` |
+   | `evo.logs`, `evo.settings` without `set` | `enable_system_tools` | `mcp:read`, `mcp:call` |
+   | `evo.write.*`, `evo.settings` with `set` (also `enable_system_tools`), and extra tools that change the site | `enable_write_tools` | `mcp:write` |
    | Extra tools that delete or overwrite data | `enable_destructive_tools` | `mcp:destructive` |
    | Saving snippets, plugins, `@EVAL`/`@SELECT` bindings | `enable_code_tools` | `mcp:code` (and `save_snippet`/`save_plugin`) |
 

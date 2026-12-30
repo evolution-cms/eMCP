@@ -76,6 +76,7 @@ return [
             'mode_internal' => ['label' => '管理后台端点', 'hint' => '通过管理后台会话使用 MCP。'],
             'mode_api' => ['label' => 'API 端点', 'hint' => '供外部代理使用的令牌认证端点。'],
             'require_scopes' => ['label' => '要求令牌 scopes', 'hint' => '每次调用都必须在其令牌的 scopes 范围内。关闭后，任何令牌都可以执行其所有者有权执行且此处开关允许的一切操作；已连接的应用仍受其 scopes 限制。'],
+            'enable_system_tools' => ['label' => '允许读取日志和设置', 'hint' => '代理可以读取管理后台日志、事件日志和系统设置（evo.logs, evo.settings），每一项都需要对应管理后台页面的权限。也适用于之前已连接的令牌和应用。修改设置还需要启用写入工具和 mcp:write scope。'],
             'enable_write_tools' => ['label' => '允许写入工具', 'hint' => '代理可以创建和修改文档与元素（evo.write.*）。令牌还需要 mcp:write scope。'],
             'enable_destructive_tools' => ['label' => '允许破坏性工具', 'hint' => '代理可以调用会删除数据的扩展工具。还需要启用写入工具；令牌还需要 mcp:destructive scope。'],
             'enable_code_tools' => ['label' => '允许写入后端代码', 'hint' => '代理可以保存在服务器上执行代码的代码片段、插件和 TV 绑定（@EVAL, @SELECT, @INCLUDE）。还需要启用写入工具；令牌还需要 mcp:code scope，其所有者还需要编辑代码片段、插件或模块的权限。'],

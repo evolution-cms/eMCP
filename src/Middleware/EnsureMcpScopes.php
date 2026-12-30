@@ -51,6 +51,9 @@ class EnsureMcpScopes
         // Deny by default: unknown methods require admin scope unless explicitly mapped.
         $requiredScope = $requiredScope ?? 'mcp:admin';
 
+        // For the check of the tool the server really runs (McpManagerController), here or in a worker.
+        $request->attributes->set(JsonRpcPayload::GRANTED_SCOPES, $this->scopePolicy->requestScopes($request));
+
         $toolName = JsonRpcPayload::toolName($request);
         $toolScopes = $toolName === null ? [] : $this->scopePolicy->resolveToolScopes($toolName, JsonRpcPayload::toolArguments($request));
         // ExtrasAdmin checks these itself, behind the rate limit and with an audit entry. Only a client stopped here
@@ -66,7 +69,7 @@ class EnsureMcpScopes
                 return TransportError::response($request, 403, 'tool_denied', 'Tool denied by policy');
             }
 
-            return $this->denied($request, $missing, $oauth);
+            return self::denied($request, $missing);
         }
         $request->attributes->set('emcp.required_scope', $requiredScope);
 
@@ -76,9 +79,9 @@ class EnsureMcpScopes
     /**
      * @param  non-empty-array<int, string>  $missing
      */
-    private function denied(Request $request, array $missing, bool $oauth): JsonResponse
+    public static function denied(Request $request, array $missing): JsonResponse
     {
-        $headers = $oauth ? OAuthBridge::insufficientScope($request, $missing) : [];
+        $headers = $request->attributes->get('emcp.auth.mode') === 'oauth' ? OAuthBridge::insufficientScope($request, $missing) : [];
 
         return TransportError::response($request, 403, 'scope_denied', "Scope denied: this call requires the [{$missing[0]}] scope.", $headers);
     }

@@ -12,6 +12,9 @@ use Illuminate\Http\Request;
  */
 final class JsonRpcPayload
 {
+    /** Request attribute with the scopes a call must be covered by; absent when scopes are not enforced. */
+    public const GRANTED_SCOPES = 'emcp.scopes.granted';
+
     private const ATTRIBUTE = 'emcp.jsonrpc.payload';
 
     /**

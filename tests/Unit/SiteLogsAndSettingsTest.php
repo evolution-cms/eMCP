@@ -60,6 +60,8 @@ namespace {
     $app = Container::getInstance();
     $config = [
         'cms.settings.site_status' => 1,
+        'cms.settings.eMCP.security.enable_system_tools' => true,
+        'cms.settings.eMCP.domain.settings.readable' => ['shop_currency', 'shop_*_token', 'smtp_host'],
         'cms.settings.eMCP.domain.settings.writable' => ['client_*', 'smtp_host', 'upload_*'],
     ];
     $app->singleton(ToolRegistry::class);
@@ -86,6 +88,12 @@ namespace {
     }
     foreach (['site_status', 'Site_Name', 'allow_eval', 'smtp_host', 'upload_files', 'client_api_key', 'client_password', 'made_up', 'use_udperms ', 'usé_udperms'] as $name) {
         assertTrue(SiteSettings::refusal($name) !== null, "{$name} is refused");
+    }
+    foreach (['site_name', 'site_status', 'error_reporting', 'client_phone', 'shop_currency', 'smtp_host'] as $name) {
+        assertTrue(SiteSettings::isReadable($name), "{$name} is readable");
+    }
+    foreach (['smtppw', 'emailsender', 'filemanager_path', 'made_up', 'client_api_key', 'shop_pay_token', 'upload_dir', 'Site_Name'] as $name) {
+        assertTrue(!SiteSettings::isReadable($name), "{$name} is not readable");
     }
     assertTrue(SiteSettings::normalize('publish_default', true) === '1' && SiteSettings::normalize('publish_default', 'yes') === null, 'flags');
     assertTrue(SiteSettings::normalize('jpegQuality', 101) === null && SiteSettings::normalize('jpegQuality', '80') === '80', 'ranges');
@@ -123,6 +131,11 @@ namespace {
     foreach ([[], ['set' => []], ['set' => null], ['names' => ['a']]] as $read) {
         assertTrue(!$policy->isToolDenied('content', 'evo.settings', $read), 'reading is not a write call');
     }
+    $config['cms.settings.eMCP.security.enable_system_tools'] = false;
+    foreach (['evo.logs', 'evo.settings'] as $tool) {
+        assertTrue($policy->isToolDenied('content', $tool) && $policy->isToolHidden('content', $tool), "{$tool} stays closed until the site opens it");
+    }
+    $config['cms.settings.eMCP.security.enable_system_tools'] = true;
     assertTrue($policy->isToolDenied('content', 'evo.settings', ['set' => ['site_name' => 'x']]), 'writing follows enable_write_tools');
     assertTrue((new ScopePolicy())->resolveToolScopes('evo.settings', ['set' => ['a' => 1]]) === ['mcp:write'], 'writing needs the write scope');
     assertTrue((new ScopePolicy())->resolveToolScopes('evo.settings') === [], 'reading does not');

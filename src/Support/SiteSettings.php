@@ -60,6 +60,16 @@ final class SiteSettings
         'jpegQuality' => [1, 100],
     ];
 
+    /** Shown but not changed here: how the site behaves, without addresses, paths or accounts. */
+    private const READABLE = [
+        'allow_eval', 'auto_template_logic', 'blocked_minutes', 'cache_type', 'chunk_processor', 'email_sender_method',
+        'enable_at_syntax', 'enable_bindings', 'enable_filter', 'error_reporting', 'failed_login_attempts', 'fe_editor_lang',
+        'manager_language', 'manager_theme', 'manager_theme_mode', 'minifyphp_incache', 'modx_charset', 'send_errormail',
+        'server_offset_time', 'server_protocol', 'settings_version', 'udperms_allowroot', 'upload_files', 'upload_images',
+        'upload_maxsize', 'upload_media', 'use_browser', 'use_captcha', 'use_udperms', 'validate_referer',
+        'warning_visibility', 'which_browser', 'which_editor',
+    ];
+
     /** Refused even when a site pattern matches: core's Security tab, code, files, mail, addresses. */
     private const REFUSED = [
         'use_udperms', 'udperms_allowroot', 'allow_eval', 'safe_functions_at_eval', 'enable_bindings',
@@ -84,6 +94,30 @@ final class SiteSettings
     }
 
     /**
+     * Whether the value may be shown: an allowlist, since a name says little about what an extension
+     * keeps in its setting. A site adds names or patterns in `domain.settings.readable`.
+     */
+    public static function isReadable(string $name): bool
+    {
+        if (self::isSecret($name)) {
+            return false;
+        }
+        if (isset(self::WRITABLE[$name]) || in_array($name, self::READABLE, true)) {
+            return true;
+        }
+
+        return self::matches('readable', $name)
+            || (self::matches('writable', $name) && !Str::is(self::REFUSED, strtolower($name)));
+    }
+
+    private static function matches(string $list, string $name): bool
+    {
+        $patterns = array_filter((array)config('cms.settings.eMCP.domain.settings.' . $list, []), 'is_string');
+
+        return $patterns !== [] && Str::is($patterns, $name);
+    }
+
+    /**
      * Null when the setting may be changed, else the reason it may not.
      */
     public static function refusal(string $name): ?string
@@ -102,8 +136,7 @@ final class SiteSettings
         $lower = strtolower($name);
         $refused = self::isSecret($name) || Str::is(self::REFUSED, $lower)
             || in_array($lower, array_map('strtolower', array_keys(self::WRITABLE)), true);
-        $patterns = array_filter((array)config('cms.settings.eMCP.domain.settings.writable', []), 'is_string');
-        if (!$refused && $patterns !== [] && Str::is($patterns, $name)) {
+        if (!$refused && self::matches('writable', $name)) {
             return null;
         }
 

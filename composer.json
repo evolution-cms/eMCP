@@ -68,6 +68,7 @@
     "test:feature:call-permissions-route": "php tests/Feature/CallPermissionsRouteTest.php",
     "test:integration:transport": "php tests/Integration/TransportEndpointsHttpTest.php",
     "test:integration:toolset-v2": "php tests/Integration/ToolsetV2SqliteHttpTest.php",
+    "test:integration:server-policy": "php tests/Integration/ServerPolicyHttpTest.php",
     "test:integration:closure": "php tests/Integration/ClosureTableInvariantsHttpTest.php",
     "test:integration:migrations": "php tests/Integration/MigrationCycleRuntimeTest.php",
     "test:integration:runtime": "php tests/Integration/RuntimeIntegrationHttpTest.php",

@@ -49,7 +49,8 @@ final class SecurityPolicy
         }
 
         if (
-            $this->isWriteToolDenied($toolName, $arguments)
+            $this->isSystemToolDenied($toolName)
+            || $this->isWriteToolDenied($toolName, $arguments)
             || $this->isDestructiveToolDenied($toolName)
             || $this->isCodeWriteDenied($toolName, $arguments)
         ) {
@@ -72,6 +73,7 @@ final class SecurityPolicy
         }
 
         return $this->matchesDenyList($serverHandle, $toolName)
+            || $this->isSystemToolDenied($toolName)
             || $this->isWriteToolDenied($toolName)
             || $this->isDestructiveToolDenied($toolName)
             || (($this->registry()?->isCodeTool($toolName) ?? false) && $this->isCodeWriteDenied($toolName))
@@ -90,6 +92,15 @@ final class SecurityPolicy
         (function () use ($restrict): void {
             $this->tools = $restrict($this->tools);
         })->call($server);
+
+        // Of two tools with one name the server runs the first, so that one is judged.
+        $served = [];
+        (function () use (&$served): void {
+            array_walk_recursive($this->tools, static function (mixed $tool) use (&$served): void {
+                $served[] = $tool;
+            });
+        })->call($server);
+        array_map($this->servedName(...), array_reverse($served));
     }
 
     /**
@@ -164,6 +175,13 @@ final class SecurityPolicy
         }
 
         return $this->isWriteTool($toolName, $arguments);
+    }
+
+    /** evo.logs and evo.settings: closed until the site opens them, whatever tokens it has already issued. */
+    public function isSystemToolDenied(string $toolName): bool
+    {
+        return in_array(trim($toolName), ['evo.logs', 'evo.settings'], true)
+            && !(bool)config('cms.settings.eMCP.security.enable_system_tools', false);
     }
 
     public function isDestructiveToolDenied(string $toolName): bool

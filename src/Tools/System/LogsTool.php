@@ -15,6 +15,7 @@ use EvolutionCMS\Models\ManagerLog;
 use EvolutionCMS\Models\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -34,6 +35,13 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
     private const EXCERPT = 300;
 
     private const FULL_TEXT = 20000;
+
+    /** Entries one search reads: their text is compared here, not in the database. */
+    private const SCAN = 2000;
+
+    private const CHUNK = 100;
+
+    private ?bool $truncated = null;
 
     /** Either permission shows the tool; handle() asks for the one of the requested log. */
     public static function permission(): string|array
@@ -65,6 +73,7 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
             throw ValidationException::withMessages([$foreign => "[{$foreign}] does not apply to type={$type}."]);
         }
 
+        $this->truncated = null;
         $limit = (int)($input['limit'] ?? 20);
         $offset = (int)($input['offset'] ?? 0);
         $items = $type === 'manager'
@@ -72,7 +81,7 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
             : $this->events($input, $limit, $offset);
 
         return Response::structured(
-            (new ListToolResponse($items, $limit, $offset, count($items), ToolContract::VERSION))->toArray()
+            (new ListToolResponse($items, $limit, $offset, count($items), ToolContract::VERSION, truncated: $this->truncated))->toArray()
         );
     }
 
@@ -92,7 +101,7 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
         }
 
         // manager_log holds plain time(), event_log time() + server_offset_time.
-        $rows = $this->page($query, $input, 'timestamp', 0, ['message', 'itemname'], $limit, $offset);
+        $rows = $this->page($query, $input, 'timestamp', 0, fn(ManagerLog $row): array => [$this->clean($row->message), $this->clean($row->itemname)], $limit, $offset);
 
         $items = [];
         foreach ($rows as $row) {
@@ -131,20 +140,20 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
         }
 
         $shift = LegacyTime::offset();
-        $rows = $this->page($query, $input, 'createdon', $shift, ['source', 'description'], $limit, $offset);
+        $rows = $this->page($query, $input, 'createdon', $shift, fn(EventLog $row): array => [$this->source($row), $this->text($row)], $limit, $offset);
         $names = User::query()->whereIn('id', $rows->pluck('user')->filter()->unique()->values()->all())->pluck('username', 'id');
         $levels = array_flip(self::LEVELS);
         $length = isset($input['id']) ? self::FULL_TEXT : self::EXCERPT;
 
         $items = [];
         foreach ($rows as $row) {
-            $text = $this->clean(SecretText::fromHtml($this->storedText($row)));
+            $text = $this->text($row);
             $items[] = [
                 'id' => (int)$row->id,
                 'time' => LegacyTime::iso((int)$row->getRawOriginal('createdon')),
                 'level' => $levels[(int)$row->type] ?? 'error',
                 'event_id' => (int)$row->eventid,
-                'source' => $this->clean(html_entity_decode((string)$row->source, ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+                'source' => $this->source($row),
                 'user' => (int)$row->user > 0
                     ? ['id' => (int)$row->user, 'name' => (string)($names[(int)$row->user] ?? '')]
                     : null,
@@ -158,9 +167,9 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
 
     /**
      * @param  array<string, mixed>  $input
-     * @param  array<int, string>  $searched
+     * @param  \Closure(\Illuminate\Database\Eloquent\Model): array<int, string>  $visible  the searched texts as the caller may read them
      */
-    private function page(Builder $query, array $input, string $column, int $shift, array $searched, int $limit, int $offset): \Illuminate\Support\Collection
+    private function page(Builder $query, array $input, string $column, int $shift, \Closure $visible, int $limit, int $offset): Collection
     {
         if (isset($input['id'])) {
             $query->where('id', (int)$input['id']);
@@ -171,17 +180,47 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
         if (isset($input['to'])) {
             $query->where($column, '<=', LegacyTime::parse((string)$input['to'], 'to', true) + $shift);
         }
+        $query->orderByDesc($column)->orderByDesc('id');
         $search = trim((string)($input['search'] ?? ''));
-        if ($search !== '') {
-            $like = '%' . addcslashes($search, '%_\\') . '%';
-            $query->where(static function (Builder $any) use ($searched, $like): void {
-                foreach ($searched as $field) {
-                    $any->orWhere($field, 'like', $like);
-                }
-            });
+        if ($search === '') {
+            return $query->limit($limit)->offset($offset)->get();
         }
 
-        return $query->orderByDesc($column)->orderByDesc('id')->limit($limit)->offset($offset)->get();
+        // A search in the database would also match masked values and mail bodies, and so give them
+        // away piece by piece through what it finds.
+        $found = new Collection();
+        $this->truncated = false;
+        for ($read = 0; $read < self::SCAN; $read += self::CHUNK) {
+            $rows = (clone $query)->limit(self::CHUNK)->offset($read)->get();
+            foreach ($rows as $row) {
+                foreach ($visible($row) as $text) {
+                    if (mb_stripos(mb_substr($text, 0, self::FULL_TEXT), $search) !== false) {
+                        if ($offset > 0) {
+                            $offset--;
+                        } elseif ($found->push($row)->count() === $limit) {
+                            return $found;
+                        }
+                        break;
+                    }
+                }
+            }
+            if ($rows->count() < self::CHUNK) {
+                return $found;
+            }
+        }
+        $this->truncated = (clone $query)->offset(self::SCAN)->limit(1)->get()->isNotEmpty();
+
+        return $found;
+    }
+
+    private function text(EventLog $row): string
+    {
+        return $this->clean(SecretText::fromHtml($this->storedText($row)));
+    }
+
+    private function source(EventLog $row): string
+    {
+        return $this->clean(html_entity_decode((string)$row->source, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     /** The text the manager shows: a mail event also stores the mail itself, which may hold a sign-in link. */
@@ -213,7 +252,7 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
             'user' => $schema->string()->max(100)->nullable()->description('User ID or exact username.'),
             'action' => $schema->integer()->min(1)->nullable()->description('Manager action number, such as 27 for editing a document. Only for type=manager.'),
             'level' => $schema->string()->enum(array_keys(self::LEVELS))->nullable()->description('Severity; mail lists sent mails without their body. Only for type=events.'),
-            'search' => $schema->string()->max(100)->nullable()->description('Substring of the message and item name (manager), or of the source and text (events).'),
+            'search' => $schema->string()->max(100)->nullable()->description('Substring of the message and item name (manager), or of the source and text (events), as this tool shows them. Reads the latest ' . self::SCAN . ' entries that fit the other filters; meta.truncated tells that older ones were not searched, then narrow from and to.'),
             'from' => $schema->string()->nullable()->description('Earliest time, ISO 8601. Without an offset it is in the site timezone.'),
             'to' => $schema->string()->nullable()->description('Latest time, inclusive, ISO 8601. A date alone means the end of that day.'),
             'limit' => $schema->integer()->min(1)->max(100)->nullable()->default(20)->description('Maximum entries to return.'),
@@ -227,6 +266,8 @@ class LogsTool extends BaseWriteTool implements RequiresPermission
      */
     public function outputSchema(JsonSchema $schema): array
     {
-        return ToolContract::listing($schema);
+        return ToolContract::listing($schema, [
+            'truncated' => $schema->boolean()->description('Present after a search: true when older entries were left unsearched.'),
+        ]);
     }
 }
