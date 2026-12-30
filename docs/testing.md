@@ -97,10 +97,11 @@ Add `EMCP_EXPECT_WRITE_TOOLS=1` if the site has write tools on; without it the c
 fails when `tools/list` contains `evo.write.*`.
 `EMCP_EXPECT_SYSTEM_TOOLS=1` does the same for `evo.logs` and `evo.settings`.
 
-Two checks change a site and need a disposable SQLite install with write tools and
-**Allow reading logs and settings** on: `test:integration:toolset-v2` (tool results) and
+Three checks change a site and need a disposable SQLite install with write tools and
+**Allow reading logs and settings** on: `test:integration:toolset-v2` (tool results),
 `test:integration:server-policy` (switches, permissions and scopes, with a fixture server of
-another package). CI skips them; run both on a fresh database:
+another package) and `test:integration:compact-server` (search, gateways, spending, audit and the
+queue, with a fixture extra). CI skips them; run them on a fresh database:
 
 ```bash
 EMCP_LOCAL_MUTATION_TEST=1 \

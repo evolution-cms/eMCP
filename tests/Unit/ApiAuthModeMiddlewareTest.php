@@ -241,6 +241,7 @@ namespace {
 
     require_once __DIR__ . '/../../src/Support/TraceContext.php';
     require_once __DIR__ . '/../../src/Support/TransportError.php';
+    require_once __DIR__ . '/../../src/Support/GatewayCall.php';
     require_once __DIR__ . '/../../src/Support/JsonRpcPayload.php';
     require_once __DIR__ . '/../../src/Services/ScopePolicy.php';
     require_once __DIR__ . '/../../src/Services/SecurityPolicy.php';
@@ -346,6 +347,22 @@ namespace {
         str_contains((string)($toolDeniedPayload['error']['message'] ?? ''), '[mcp:write]'),
         'Scope denial must name the missing tool scope'
     );
+
+    // A compact gateway is judged by the tool inside, and by its own kind.
+    foreach (['evo.write.elements.save' => 'read', 'evo.content.get' => 'write'] as $tool => $gateway) {
+        $gatewayRequest = new Request(
+            '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"evo.tools.' . $gateway . '","arguments":{"name":"' . $tool . '","arguments":{}}}}',
+            ['server' => 'compact']
+        );
+        $gatewayRequest->attributes->set('emcp.auth.mode', 'oauth');
+        $gatewayRequest->attributes->set('emcp.auth.user_id', 123);
+        $gatewayRequest->attributes->set('emcp.auth.scopes', ['mcp:read', 'mcp:call']);
+        $gatewayDenied = $scopeMiddleware->handle($gatewayRequest, $next);
+        assertTrue(
+            $gatewayDenied->getStatusCode() === 403 && str_contains((string)$gatewayDenied->getContent(), '[mcp:write]'),
+            "evo.tools.{$gateway} with {$tool} must ask for mcp:write"
+        );
+    }
 
     // Extras keeps its own answer for tokens: the middleware only checks mcp:admin, ExtrasAdmin lists the rest.
     $extrasRequest = new Request('{"jsonrpc":"2.0","method":"admin/extras/uninstall","params":{}}', ['server' => 'content']);

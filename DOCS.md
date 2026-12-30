@@ -179,6 +179,7 @@ return [
         'enable_write_tools' => false,
         'enable_destructive_tools' => false,
         'enable_code_tools' => false,
+        'enable_spend_tools' => false,
         'enable_extras_mutations' => false,
     ],
 
@@ -324,12 +325,13 @@ Markers and contracts (all optional, in `EvolutionCMS\eMCP\Contracts`):
 | `WritesSite` | Write tool: refused unless `security.enable_write_tools` is on and the token has `auth.write_scope` (`mcp:write`). Hidden from `tools/list` while the switch is off; a token without the scope still sees it. |
 | `DestructiveSite` (extends `WritesSite`) | Deletes or irreversibly overwrites data. Also needs `security.enable_destructive_tools` and `auth.destructive_scope` (`mcp:destructive`); hidden from `tools/list` while disabled; calls are marked in the audit log (`extra.destructive`, `extra.reversible`, `extra.source = mcp`). Add `public static function reversible(): bool` returning true for soft deletes. |
 | `ExecutesCode` (extends `WritesSite`) | Stores code the server executes: PHP, an executable file, an `@EVAL` / `@SELECT` / `@INCLUDE` binding, SQL. Also needs `security.enable_code_tools`, `auth.code_scope` (`mcp:code`) and, for the token owner, a permission that already grants backend code in the manager (`save_snippet`, `save_plugin` or `save_module`, as Evo's `BackendCodePermissions` defines it). Hidden from `tools/list` while disabled or not permitted; calls are marked in the audit log (`extra.executes_code`). Mark the whole tool if any of its calls can write code. |
+| `SpendsMoney` | A call can cost the site owner money: paid API credits or tokens, paid generation, a purchase, a refund, a paid subscription. Needs `security.enable_spend_tools` and `auth.spend_scope` (`mcp:spend`); hidden from `tools/list` while the switch is off; calls are marked in the audit log (`extra.spends_money`). Receiving a payment and reading balances, prices, invoices or statistics is not spending. It is independent of the other markers: a tool that also changes the site implements `WritesSite` too, and needs both. When only some calls spend, add `public static function spends(array $arguments): bool`; it must return true when it cannot tell. |
 | `RequiresPermission` | `public static function permission(): string\|array` returns an Evo permission, or a list where any one is enough. Checked for the token owner before the tool runs (`403 permission_denied`), on every transport; the tool is hidden from `tools/list` for users without it. Role 1 always passes. No manager identity (`auth.mode = none`, CLI, an async worker) means no access. |
 | `HasDefinitionRevision` | `public function definitionRevision(): string` returns a value that changes with the tool's definition, so connected clients are notified (10.4). |
 
 The markers mean the same on a server of your own (a class in `mcp.servers`), over HTTP and stdio.
 A tool added in the constructor or `boot()` is under the same switches, permissions and scopes as one
-listed in `$tools`. A write, destructive or code tool
+listed in `$tools`. A write, destructive, code or spend tool
 inside a `ToolSearch` group is listed directly, because calls made through the group carry no scope
 check of their own. The local `mcp:start` transport has no manager, so tools with
 `RequiresPermission` or `ExecutesCode` are not served there.
@@ -337,6 +339,7 @@ check of their own. The local `mcp:start` transport has no manager, so tools wit
 `tools/list` also gets `readOnlyHint` / `destructiveHint` annotations from these markers (hints a
 tool sets itself are kept). They are hints for the client, not protection:
 - `DestructiveSite`, `ExecutesCode`: `destructiveHint: true`.
+- `SpendsMoney`: `readOnlyHint: false`, `openWorldHint: true`.
 - `WritesSite`: only `readOnlyHint: false`. MCP reads a missing `destructiveHint` as true, so a
   tool that only adds data says so itself with `#[IsDestructive(false)]`.
 - Built-in: `evo.write.content.update` and `evo.write.elements.save` overwrite existing data with
@@ -456,10 +459,12 @@ Minimum scope policy:
   a token issued with it also gets `mcp:write`, `mcp:call` and `mcp:read`
 - `mcp:code` (`auth.code_scope`): additionally required by calls that store backend code (see
   `ExecutesCode`); a token issued with it also gets `mcp:write`, `mcp:call` and `mcp:read`
+- `mcp:spend` (`auth.spend_scope`): additionally required by calls that can cost money (see
+  `SpendsMoney`); a token issued with it also gets `mcp:call` and `mcp:read`. No other scope includes it
 
 Rules:
 - If `auth.require_scopes=true`, scope check is mandatory.
-- `*` in token scopes grants full MCP access.
+- `*` in token scopes grants full MCP access except `mcp:spend`, which must be named.
 
 ## 9) Auth Modes
 Supported modes:

@@ -239,7 +239,7 @@ namespace {
 
     define('EVO_MANAGER_URL', 'https://site.test/manager/');
 
-    foreach (['Support/TraceContext', 'Support/ScopeLabel', 'Support/LazyText', 'Support/ManagerUrl', 'Support/TransportError', 'Support/JsonRpcPayload', 'Services/TokenService', 'Services/ScopePolicy',
+    foreach (['Support/TraceContext', 'Support/ScopeLabel', 'Support/LazyText', 'Support/ManagerUrl', 'Support/TransportError', 'Support/GatewayCall', 'Support/JsonRpcPayload', 'Services/TokenService', 'Services/ScopePolicy',
         'Services/SecurityPolicy', 'Services/OAuthBridge', 'Services/ExtrasAdmin', 'Middleware/EnsureApiPat', 'Middleware/EnsureMcpScopes'] as $file) {
         require_once __DIR__ . '/../../src/' . $file . '.php';
     }

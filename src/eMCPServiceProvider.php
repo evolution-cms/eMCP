@@ -9,6 +9,7 @@ use EvolutionCMS\eMCP\Console\Commands\eMcpListServersCommand;
 use EvolutionCMS\eMCP\Console\Commands\eMcpSyncWorkersCommand;
 use EvolutionCMS\eMCP\Console\Commands\eMcpTestCommand;
 use EvolutionCMS\eMCP\Console\Commands\eMcpTokenCreateCommand;
+use EvolutionCMS\eMCP\Console\Commands\eMcpSearchIndexCommand;
 use EvolutionCMS\eMCP\Console\Commands\eMcpTokenListCommand;
 use EvolutionCMS\eMCP\Console\Commands\eMcpTokenRevokeCommand;
 use EvolutionCMS\eMCP\Middleware\EnsureApiJwt;
@@ -28,6 +29,7 @@ use EvolutionCMS\eMCP\Services\SecurityPolicy;
 use EvolutionCMS\eMCP\Services\ServerRegistry;
 use EvolutionCMS\eMCP\Services\TokenService;
 use EvolutionCMS\eMCP\Services\ToolListNotifications;
+use EvolutionCMS\eMCP\Services\Compact\ToolVectors;
 use EvolutionCMS\eMCP\Services\ToolRegistry;
 use EvolutionCMS\eMCP\Support\CustomConfigPath;
 use EvolutionCMS\eMCP\Support\ExtrasWorkerEnvironment;
@@ -60,6 +62,11 @@ class eMCPServiceProvider extends ServiceProvider
                 new FileStore($app['files'], $storage . '/emcp/tool-catalog'),
                 $app->make(ToolRegistry::class)
             );
+        });
+        $this->app->singleton(ToolVectors::class, static function (): ToolVectors {
+            $storage = defined('EVO_STORAGE_PATH') ? rtrim((string)EVO_STORAGE_PATH, '/\\') : base_path('core/storage');
+
+            return new ToolVectors($storage . '/emcp/tool-vectors.json', ToolVectors::embedder(...));
         });
         $this->app->singleton(ManagerIdentity::class);
         $this->app->singleton(Redactor::class, function () {
@@ -108,6 +115,7 @@ class eMCPServiceProvider extends ServiceProvider
             eMcpTokenCreateCommand::class,
             eMcpTokenListCommand::class,
             eMcpTokenRevokeCommand::class,
+            eMcpSearchIndexCommand::class,
         ]);
     }
 

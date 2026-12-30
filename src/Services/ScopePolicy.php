@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EvolutionCMS\eMCP\Services;
 
+use EvolutionCMS\eMCP\Support\GatewayCall;
 use EvolutionCMS\eMCP\Support\JsonRpcPayload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -70,12 +71,24 @@ class ScopePolicy
 
     public function requestHasScope(Request $request, string $requiredScope): bool
     {
-        $scopes = $this->requestScopes($request);
-        if (in_array('*', $scopes, true)) {
-            return true;
+        return $this->lacking([$requiredScope], $this->requestScopes($request)) === [];
+    }
+
+    /**
+     * Required scopes the granted ones do not cover. `*` covers every scope but the spend one:
+     * a token issued before it existed must not start to spend money, so it has to be named.
+     *
+     * @param  array<int, string>  $required
+     * @param  array<int, string>  $granted
+     * @return array<int, string>
+     */
+    public function lacking(array $required, array $granted): array
+    {
+        if (in_array('*', $granted, true)) {
+            $required = array_intersect($required, [$this->configuredScope('spend_scope', 'mcp:spend')]);
         }
 
-        return in_array($requiredScope, $scopes, true);
+        return array_values(array_diff($required, $granted));
     }
 
     /**
@@ -123,15 +136,22 @@ class ScopePolicy
 
     /**
      * Every scope a `tools/call` needs on top of `mcp:call`: the write scope for write tools,
-     * plus the destructive scope for DestructiveSite tools and the code scope for a call that
-     * stores backend code (ExecutesCode, or a built-in tool judged from its arguments).
+     * plus the destructive scope for DestructiveSite tools, the code scope for a call that
+     * stores backend code (ExecutesCode, or a built-in tool judged from its arguments) and the
+     * spend scope for a call that can cost money. A compact gateway adds the scopes of its own kind.
      *
      * @param  array<string, mixed>  $arguments
      * @return array<int, string>
      */
-    public function resolveToolScopes(string $toolName, array $arguments = []): array
+    public function resolveToolScopes(string $toolName, array $arguments = [], ?string $gateway = null): array
     {
-        $scopes = [];
+        $scopes = match (GatewayCall::category((string)$gateway)) {
+            'write' => [$this->configuredScope('write_scope', 'mcp:write')],
+            'destructive' => [$this->configuredScope('write_scope', 'mcp:write'), $this->configuredScope('destructive_scope', 'mcp:destructive')],
+            'code' => [$this->configuredScope('write_scope', 'mcp:write'), $this->configuredScope('code_scope', 'mcp:code')],
+            'spend' => [$this->configuredScope('spend_scope', 'mcp:spend')],
+            default => [],
+        };
 
         $writeScope = $this->resolveToolScope($toolName, $arguments);
         if ($writeScope !== null) {
@@ -144,6 +164,10 @@ class ScopePolicy
 
         if ($this->registry()?->writesCode($toolName, $arguments) ?? false) {
             $scopes[] = $this->configuredScope('code_scope', 'mcp:code');
+        }
+
+        if ($this->registry()?->spendsMoney($toolName, $arguments) ?? false) {
+            $scopes[] = $this->configuredScope('spend_scope', 'mcp:spend');
         }
 
         return array_values(array_unique($scopes));
@@ -178,11 +202,11 @@ class ScopePolicy
     public function missingToolScopes(Request $request, string $toolName, array $arguments): array
     {
         $granted = $request->attributes->get(JsonRpcPayload::GRANTED_SCOPES);
-        if (!is_array($granted) || in_array('*', $granted, true)) {
+        if (!is_array($granted)) {
             return [];
         }
 
-        return array_values(array_diff($this->resolveToolScopes($toolName, $arguments), $granted));
+        return $this->lacking($this->resolveToolScopes($toolName, $arguments, JsonRpcPayload::gateway($request)), $granted);
     }
 
     private function configuredScope(string $key, string $default): string

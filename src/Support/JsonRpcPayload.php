@@ -47,19 +47,18 @@ final class JsonRpcPayload
     }
 
     /**
-     * Tool name of a `tools/call`, null for any other method.
+     * Tool a `tools/call` runs, null for any other method. For a gateway of the compact server
+     * it is the tool inside (GatewayCall), as for the arguments below.
      */
     public static function toolName(Request $request): ?string
     {
-        $payload = self::of($request);
-        if ($payload === null || trim((string)($payload['method'] ?? '')) !== 'tools/call') {
-            return null;
-        }
+        return GatewayCall::effective(self::of($request) ?? [])['name'] ?? null;
+    }
 
-        $name = $payload['params']['name'] ?? null;
-        $name = is_string($name) ? trim($name) : '';
-
-        return $name !== '' ? $name : null;
+    /** The compact gateway that carries the call, null for a direct one. */
+    public static function gateway(Request $request): ?string
+    {
+        return GatewayCall::effective(self::of($request) ?? [])['gateway'] ?? null;
     }
 
     /**
@@ -69,10 +68,6 @@ final class JsonRpcPayload
      */
     public static function toolArguments(Request $request): array
     {
-        if (self::toolName($request) === null) {
-            return [];
-        }
-
         return self::argumentsOf(self::of($request) ?? []);
     }
 
@@ -82,8 +77,6 @@ final class JsonRpcPayload
      */
     public static function argumentsOf(array $jsonRpc): array
     {
-        $arguments = $jsonRpc['params']['arguments'] ?? null;
-
-        return is_array($arguments) ? $arguments : [];
+        return GatewayCall::effective($jsonRpc)['arguments'] ?? [];
     }
 }

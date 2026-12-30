@@ -14,6 +14,7 @@ use Laravel\Mcp\Console\Commands\StartCommand;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Registrar;
+use EvolutionCMS\eMCP\Servers\CompactServer;
 use EvolutionCMS\eMCP\Services\SecurityPolicy;
 use EvolutionCMS\eMCP\Services\ServerRegistry;
 
@@ -23,6 +24,7 @@ class McpServiceProvider extends ServiceProvider
     {
         $this->app->singleton(Registrar::class, fn (): Registrar => new Registrar());
         $this->mergeConfigFrom(dirname(__DIR__, 2) . '/config/mcp.php', 'mcp');
+        $this->app['config']->set('mcp.servers', CompactServer::configured($this->app['config']->get('mcp.servers')));
     }
 
     public function boot(): void
@@ -52,7 +54,12 @@ class McpServiceProvider extends ServiceProvider
                 if (($server['transport'] ?? 'web') === 'local') {
                     $this->app->afterResolving(
                         (string)$server['class'],
-                        fn(Server $instance) => $this->app->make(SecurityPolicy::class)->restrictServer($instance, (string)$handle)
+                        function (Server $instance) use ($handle): void {
+                            if ($instance instanceof CompactServer) {
+                                $instance->open((string)$handle, null);
+                            }
+                            $this->app->make(SecurityPolicy::class)->restrictServer($instance, (string)$handle);
+                        }
                     );
                 }
             }

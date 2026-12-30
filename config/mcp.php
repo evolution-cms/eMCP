@@ -1,5 +1,6 @@
 <?php
 
+use EvolutionCMS\eMCP\Servers\CompactServer;
 use EvolutionCMS\eMCP\Servers\ContentServer;
 
 return [
@@ -31,6 +32,23 @@ return [
             // Tool classes from other packages to expose on this server (alternative to
             // registering an EvolutionCMS\eMCP\Contracts\ToolProvider at runtime).
             'extra_tools' => [],
+        ],
+        // The tools of the content server behind six: a search and one gateway per kind of operation.
+        // Its deny_tools add to those of the content server. Set enabled to false to close it.
+        [
+            'handle' => 'compact',
+            'transport' => 'web',
+            'route' => '/mcp/compact',
+            'class' => CompactServer::class,
+            'enabled' => true,
+            'auth' => 'sapi_jwt',
+            'scopes' => ['mcp:read', 'mcp:call'],
+            'limits' => [
+                'max_payload_kb' => 128,
+            ],
+            'security' => [
+                'deny_tools' => [],
+            ],
         ],
         [
             'handle' => 'content-local',

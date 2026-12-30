@@ -1,5 +1,7 @@
 # Tools
 
+The tools below are served one by one on `/mcp/content`, and as operations behind six tools on [`/mcp/compact`](compact.md).
+
 ## Evo Domain Tools
 - Implemented now: `evo.content.search|get|tree|ancestors|siblings`
 - [Migration from toolset 1.0](../TOOLSET.md#migration-from-toolset-10).
@@ -52,7 +54,8 @@ if (class_exists(\EvolutionCMS\eMCP\Services\ToolRegistry::class)) {
 Tools are plain `Laravel\Mcp\Server\Tool` classes with a `#[Name('vendor.domain.action')]`.
 Mark the ones that change the site with `EvolutionCMS\eMCP\Contracts\WritesSite` so
 `security.enable_write_tools` and the `mcp:write` scope apply to them, the ones that delete data
-with `DestructiveSite`, the ones that store server-side code with `ExecutesCode`, and declare a
+with `DestructiveSite`, the ones that store server-side code with `ExecutesCode`, the ones that can
+cost money with `SpendsMoney` (`security.enable_spend_tools`, `mcp:spend`), and declare a
 required Evo permission with `RequiresPermission`. Tool code
 runs as the impersonated manager, so `evo()->hasPermission()` and the extra's own guards behave as
 on the page; `Support\ToolError` builds structured error results. Alternatively list classes under

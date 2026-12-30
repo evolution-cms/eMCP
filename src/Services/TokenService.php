@@ -21,7 +21,7 @@ final class TokenService
     public const PREFIX = 'emcp_';
 
     /** @var array<int, string> */
-    public const KNOWN_SCOPES = ['mcp:read', 'mcp:call', 'mcp:write', 'mcp:destructive', 'mcp:code', 'mcp:admin'];
+    public const KNOWN_SCOPES = ['mcp:read', 'mcp:call', 'mcp:write', 'mcp:destructive', 'mcp:code', 'mcp:spend', 'mcp:admin'];
 
     /** Preselected on the tokens page and for OAuth clients. @var array<int, string> */
     public const DEFAULT_SCOPES = ['mcp:read', 'mcp:call'];
@@ -145,6 +145,10 @@ final class TokenService
         }
         if (in_array('mcp:write', $normalized, true)) {
             $normalized[] = 'mcp:call';
+        }
+        // Spending is no change of the site and no other scope brings it: it is always named.
+        if (in_array('mcp:spend', $normalized, true)) {
+            array_push($normalized, 'mcp:call', 'mcp:read');
         }
 
         return array_values(array_unique($normalized));

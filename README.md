@@ -97,6 +97,8 @@ url = "https://example.com/mcp/content"
 bearer_token_env_var = "EXAMPLE_COM_MCP_TOKEN"
 ```
 
+A client that loads every tool definition into the conversation can use `/mcp/compact` instead: all tools behind six. See [Compact server](docs/compact.md).
+
 Use a separate connection name and token environment variable for each site. **Tools → MCP tokens** generates both from the endpoint hostname.
 
 ChatGPT and other chats that cannot send a fixed token can sign in through OAuth instead: see [OAuth sign-in](docs/oauth.md).
@@ -106,6 +108,7 @@ tools), `mcp:write` (`evo.write.*` tools, also gated by `security.enable_write_t
 `mcp:destructive` (extension tools that delete data, also gated by
 `security.enable_destructive_tools`), `mcp:code` (saving snippets, plugins and `@EVAL`-style
 bindings, also gated by `security.enable_code_tools` and a snippet/plugin/module permission),
+`mcp:spend` (calls that can cost money, also gated by `security.enable_spend_tools`; no other scope includes it),
 `mcp:admin`. Tokens are stored hashed, can expire, and are revoked from the same page or with
 `emcp:token:revoke`. `emcp:token:list` shows what exists.
 
@@ -124,7 +127,7 @@ The repository is a Claude Code plugin marketplace. Its skills teach an agent ho
 tools: `emcp` (documents, elements, users, cache, extending) and the extras' own plugins.
 
 ```bash
-claude plugin marketplace add evolution-cms/evo-mcp
+claude plugin marketplace add evolution-cms/eMCP
 claude plugin install emcp@evolution-cms
 claude plugin install aimage@evolution-cms   # example - optional, with elcreator/aimage
 ```

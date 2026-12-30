@@ -71,8 +71,15 @@ All in `EvolutionCMS\eMCP\Contracts`:
 | `WritesSite` | Needs `enable_write_tools` + `mcp:write`; hidden while disabled |
 | `DestructiveSite` | Also `enable_destructive_tools` + `mcp:destructive`; hidden while disabled; audited. `reversible(): bool` for soft deletes |
 | `ExecutesCode` | Also `enable_code_tools` + `mcp:code` + `save_snippet`/`save_plugin`/`save_module`; hidden while disabled |
+| `SpendsMoney` | A call can cost money: needs `enable_spend_tools` + `mcp:spend`; hidden while disabled; audited. Add `WritesSite` too when it changes the site. `spends(array $arguments): bool` when only some calls spend |
 | `RequiresPermission` | `permission(): string|array` checked before the call; hidden from users without it |
 | `HasDefinitionRevision` | `definitionRevision(): string` changes when a description or schema built at runtime changes; without it clients get no `tools/list_changed` |
+
+An extra that must also run with an eMCP older than `SpendsMoney` aliases it to an empty interface of its own before
+registering the provider, or its marked classes do not load (see aIMage's `src/Mcp/Compat/SpendsMoney.php`).
+
+Nothing else is needed for `/mcp/compact`: a registered tool is found there with its name, description and schema.
+Start descriptions with what the tool does, in English words an agent would search for.
 
 Markers are an entry gate. Keep the extra's own checks (ownership, document access, file root)
 inside the tool.

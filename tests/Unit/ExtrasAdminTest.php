@@ -141,6 +141,7 @@ namespace {
     use Illuminate\Http\JsonResponse;
     use Illuminate\Http\Request;
 
+    require_once __DIR__ . '/../../src/Support/GatewayCall.php';
     require_once __DIR__ . '/../../src/Support/JsonRpcPayload.php';
     require_once __DIR__ . '/../../src/Support/TransportError.php';
     require_once __DIR__ . '/../../src/Services/ScopePolicy.php';

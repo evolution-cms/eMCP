@@ -28,6 +28,8 @@ use Throwable;
  * - manager-session calls (no token): a logged-in manager with the eMCP permission
  *   (`acl.permission`), as the manager route requires;
  * - anything else (CLI, worker, no request): refused.
+ * Through the compact server the gateway counts too: what evo.tools.write carries may not destroy
+ * or spend, whatever the token holds; evo.tools.destructive or evo.tools.spend may.
  * Call it while handling a tool call: it reads that call's request.
  */
 final class CallPermissions
@@ -49,7 +51,20 @@ final class CallPermissions
             return false;
         }
 
-        return self::granted($request, 'destructive_scope', 'mcp:destructive');
+        return self::granted($request, 'destructive_scope', 'mcp:destructive', 'destructive');
+    }
+
+    /**
+     * For a tool that finds out only while it runs that this call costs money. A tool that can
+     * tell from its arguments implements SpendsMoney instead.
+     */
+    public static function spendAllowed(?Request $request = null): bool
+    {
+        if (!(bool)config('cms.settings.eMCP.security.enable_spend_tools', false)) {
+            return false;
+        }
+
+        return self::granted($request, 'spend_scope', 'mcp:spend', 'spend');
     }
 
     public static function writeAllowed(?Request $request = null): bool
@@ -58,13 +73,19 @@ final class CallPermissions
             return false;
         }
 
-        return self::granted($request, 'write_scope', 'mcp:write');
+        return self::granted($request, 'write_scope', 'mcp:write', 'write');
     }
 
-    private static function granted(?Request $request, string $key, string $default): bool
+    private static function granted(?Request $request, string $key, string $default, string $category): bool
     {
         $request ??= self::currentRequest();
         if ($request === null) {
+            return false;
+        }
+
+        // A tool may not go further than the compact gateway it was called through.
+        $gateway = GatewayCall::category((string)JsonRpcPayload::gateway($request));
+        if ($gateway !== null && !GatewayCall::covers($gateway, $category)) {
             return false;
         }
 

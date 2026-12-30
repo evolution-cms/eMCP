@@ -23,7 +23,7 @@ return [
         // Optional eOpenAuthServer integration. OAuth clients get the same scopes as tokens, and the
         // security.enable_* switches below apply to both.
         'oauth' => ['enabled' => true],
-        // Keep the standard names of the three scopes below for emcp_ tokens and OAuth: neither can
+        // Keep the standard names of the four scopes below for emcp_ tokens and OAuth: neither can
         // be granted a renamed scope, so only sapi_jwt tokens can carry one.
         // Extra scope a token needs to call evo.write.* tools.
         'write_scope' => 'mcp:write',
@@ -32,6 +32,9 @@ return [
         // Extra scope (on top of write_scope) a token needs to store backend code: snippets,
         // plugins, @EVAL/@SELECT/@INCLUDE bindings, ExecutesCode tools.
         'code_scope' => 'mcp:code',
+        // Extra scope a token needs to call tools that can cost money (SpendsMoney). It must be named:
+        // no other scope includes it, not even the `*` of a JWT.
+        'spend_scope' => 'mcp:spend',
         'scope_map' => [
             'mcp:read' => [
                 'initialize',
@@ -111,6 +114,9 @@ return [
         'enable_destructive_tools' => false,
         // Writing code the server executes (PHP, code bindings). Off: refused, even for admins.
         'enable_code_tools' => false,
+        // Tools that can cost money: paid API credits, generation, refunds (SpendsMoney). Off: they are
+        // hidden and refused.
+        'enable_spend_tools' => false,
         // Installing and uninstalling Extras over the API (admin/extras/*). Off: both are refused.
         // Install also needs enable_write_tools, uninstall also enable_destructive_tools.
         'enable_extras_mutations' => false,

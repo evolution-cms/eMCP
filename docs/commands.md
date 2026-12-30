@@ -13,6 +13,8 @@ php artisan mcp:start content-local
 
 For `mcp:start content-local`, first enable `content-local` in `core/custom/config/mcp.php` and disable conflicting server entries if they expose identical tool names.
 
+`php artisan emcp:search:index` lets the [compact server](compact.md#search-by-meaning) find operations by meaning.
+
 [![Token and server commands](https://raw.githubusercontent.com/elcreator/videoassets/main/evo-mcp/16-artisan-token-commands.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/evo-mcp/16-artisan-token-commands.mp4)
 
 [![Scaffolding a custom MCP server](https://raw.githubusercontent.com/elcreator/videoassets/main/evo-mcp/17-scaffold-custom-server.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/evo-mcp/17-scaffold-custom-server.mp4)
@@ -33,7 +35,7 @@ is missing; [EXTRA_CI.md](../EXTRA_CI.md) wires this into a reusable workflow.
 The checks run as the first active administrator, so tools of the canonical server
 that declare `RequiresPermission` are listed too; `--user=<username>` runs them as
 another manager, who needs the `emcp` permission as over the API. Tools whose switch
-is off (write, destructive, code) stay hidden from everyone. Without an active
+is off (write, destructive, code, spend) stay hidden from everyone. Without an active
 administrator the checks run without a manager and say so. The same
 rules apply to marked tools of third-party servers.
 Use `php artisan emcp:list-servers` to see both accepted servers and concrete

@@ -339,6 +339,7 @@ namespace {
     require_once __DIR__ . '/../../src/Support/ToolContract.php';
     require_once __DIR__ . '/../../src/Support/TraceContext.php';
     require_once __DIR__ . '/../../src/Support/TransportError.php';
+    require_once __DIR__ . '/../../src/Support/GatewayCall.php';
     require_once __DIR__ . '/../../src/Support/JsonRpcPayload.php';
     require_once __DIR__ . '/../../src/Support/ManagerUrl.php';
     require_once __DIR__ . '/../../src/Support/SiteDomains.php';

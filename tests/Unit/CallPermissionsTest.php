@@ -38,9 +38,14 @@ namespace Illuminate\Http {
         {
             public AttributeBag $attributes;
 
-            public function __construct()
+            public function __construct(private readonly string $content = '')
             {
                 $this->attributes = new AttributeBag();
+            }
+
+            public function getContent(): string
+            {
+                return $this->content;
             }
         }
     }
@@ -99,6 +104,7 @@ namespace {
         };
     }
 
+    require_once __DIR__ . '/../../src/Support/GatewayCall.php';
     require_once __DIR__ . '/../../src/Support/JsonRpcPayload.php';
     require_once __DIR__ . '/../../src/Services/ScopePolicy.php';
     require_once __DIR__ . '/../../src/Support/ManagerUrl.php';
@@ -161,6 +167,24 @@ namespace {
     assertTrue(!CallPermissions::destructiveAllowed($session), 'destructive off must refuse a manager too');
     $config['cms.settings.eMCP.security.enable_destructive_tools'] = true;
     $evoState = ['cli' => false, 'loggedIn' => false, 'permissions' => [], 'config' => []];
+
+    // Through a compact gateway a tool may do what the gateway covers, whatever the token holds.
+    $config['cms.settings.eMCP.auth.destructive_scope'] = 'mcp:destructive';
+    $config['cms.settings.eMCP.security.enable_spend_tools'] = true;
+    $through = static function (string $gateway): Request {
+        $request = new Request('{"method":"tools/call","params":{"name":"evo.tools.' . $gateway . '","arguments":{"name":"shop.move"}}}');
+        $request->attributes->set('emcp.auth.scopes', ['mcp:write', 'mcp:destructive', 'mcp:spend']);
+
+        return $request;
+    };
+    foreach (['read' => [false, false, false], 'write' => [true, false, false], 'destructive' => [true, true, false], 'spend' => [true, true, true]] as $gateway => $expected) {
+        $request = $through($gateway);
+        assertTrue([CallPermissions::writeAllowed($request), CallPermissions::destructiveAllowed($request), CallPermissions::spendAllowed($request)] === $expected, "what evo.tools.{$gateway} covers");
+    }
+    assertTrue(!CallPermissions::spendAllowed($withScopes(['*'])), 'a wildcard token does not spend');
+    assertTrue(CallPermissions::spendAllowed($withScopes(['mcp:spend'])), 'the spend scope must allow');
+    $config['cms.settings.eMCP.security.enable_spend_tools'] = false;
+    assertTrue(!CallPermissions::spendAllowed($withScopes(['mcp:spend'])), 'spending off must refuse');
 
     // Domains: hosts normalised, the request's host reported only when declared.
     assertTrue(SiteDomains::normalise('https://WWW.Site.com:443/x') === 'www.site.com', 'normalise drops scheme, case and default port');
