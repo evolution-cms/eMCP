@@ -16,8 +16,11 @@ final class GatewayCall
     public const PREFIX = 'evo.tools.';
     public const SEARCH = 'evo.tools.search';
 
-    /** Operation categories, the least privileged first. A call belongs to the highest one that applies. */
-    public const CATEGORIES = ['read', 'write', 'destructive', 'code', 'spend'];
+    /**
+     * Operation categories, the least privileged first. A call belongs to the highest one that applies.
+     * Code is the highest: what the server executes can also delete data and spend money.
+     */
+    public const CATEGORIES = ['read', 'write', 'destructive', 'spend', 'code'];
 
     public static function isGateway(string $toolName): bool
     {

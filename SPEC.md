@@ -403,9 +403,9 @@ Runtime policy resolution order:
 - production mode: warning + reject registration.
 
 ## 6.6 Compact server (MUST)
-- `/mcp/compact` MUST expose at most six tools: `evo.tools.search|read|write|destructive|code|spend`. It serves the tools of the `content` server and MUST NOT change that server.
+- `/mcp/compact` MUST expose at most six tools: `evo.tools.search|read|write|destructive|spend|code`. It serves the tools of the `content` server and MUST NOT change that server.
 - A `tools/call` of a gateway is resolved to the operation inside (name and arguments) once, in `GatewayCall::effective()`. Every authorisation, limit, queue and audit step MUST judge that operation; there is no second authorisation path.
-- Categories are ordered `read < write < destructive < code < spend`. A gateway MUST refuse an operation of a higher category (`emcp.wrong_gateway`) and requires the scopes of its own category on top of those of the operation.
+- Categories are ordered `read < write < destructive < spend < code` (code the server executes can do all the others). A gateway MUST refuse an operation of a higher category (`emcp.wrong_gateway`) and requires the scopes of its own category on top of those of the operation.
 - Arguments MUST match the `inputSchema` of the operation before it runs.
 - Only gateway classes of eMCP may carry the name of a gateway.
 

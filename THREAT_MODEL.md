@@ -100,7 +100,7 @@ Mitigations:
 
 ## 6. Residual Risks
 - Upstream MCP behavior changes across minor versions.
-- Misconfiguration risk in third-party package extensions. A paid tool without `SpendsMoney` (an extra not updated yet) is gated by its other markers only.
+- Misconfiguration risk in third-party package extensions. `mcp:spend` limits tools, not code: whoever holds `mcp:code` can store a snippet that spends money or deletes data. A paid tool without `SpendsMoney` (an extra not updated yet) is gated by its other markers only.
 - Operational SSE/proxy misconfiguration under production load.
 
 ## 7. Security Review Gate

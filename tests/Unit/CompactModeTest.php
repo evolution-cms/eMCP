@@ -127,8 +127,9 @@ namespace {
     }
     check($registry->categories('unit.read'), ['read'], 'A plain tool reads');
     check($registry->categories('unit.buy'), ['spend'], 'Spending alone is no change of the site');
-    check($registry->categories('unit.code_and_spend'), ['write', 'code', 'spend'], 'Categories add up');
+    check($registry->categories('unit.code_and_spend'), ['write', 'spend', 'code'], 'Categories add up');
     check([$registry->category('unit.maybe'), $registry->raisedCategory('unit.maybe')], ['write', 'spend'], 'A tool that sometimes spends says so');
+    check($registry->category('unit.code_and_spend'), 'code', 'Code is the highest: a snippet can spend, a refund stores no code');
     check($registry->category('unit.maybe', ['paid' => true]), 'spend', 'And is a spend call when it does');
     // spends() has a bool return type, so a value it cannot return throws: that counts as spending.
     check($registry->category('unit.maybe', ['paid' => ['x']]), 'spend', 'When spends() fails the call counts as spending');

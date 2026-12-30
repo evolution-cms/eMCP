@@ -177,7 +177,7 @@ namespace {
 
         return $request;
     };
-    foreach (['read' => [false, false, false], 'write' => [true, false, false], 'destructive' => [true, true, false], 'spend' => [true, true, true]] as $gateway => $expected) {
+    foreach (['read' => [false, false, false], 'write' => [true, false, false], 'destructive' => [true, true, false], 'spend' => [true, true, true], 'code' => [true, true, true]] as $gateway => $expected) {
         $request = $through($gateway);
         assertTrue([CallPermissions::writeAllowed($request), CallPermissions::destructiveAllowed($request), CallPermissions::spendAllowed($request)] === $expected, "what evo.tools.{$gateway} covers");
     }

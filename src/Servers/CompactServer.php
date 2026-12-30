@@ -42,8 +42,8 @@ class CompactServer extends Server
         ReadTool::class,
         WriteTool::class,
         DestructiveTool::class,
-        CodeTool::class,
         SpendTool::class,
+        CodeTool::class,
     ];
 
     protected array $resources = [];

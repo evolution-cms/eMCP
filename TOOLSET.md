@@ -59,7 +59,7 @@ Absence or incompatible change of this metadata is a breaking change (`MAJOR`).
 Not tools of the domain but the way to the ones above and to those of extras. They exist only on the
 compact server; `/mcp/content` does not list them.
 - `evo.tools.search`: `query`, `names`, `package`, `category`, `detail` (`packages|names|full`), `limit` (default 5, max 20)
-- `evo.tools.read`, `evo.tools.write`, `evo.tools.destructive`, `evo.tools.code`, `evo.tools.spend`: `name` (required) and `arguments` of one operation
+- `evo.tools.read`, `evo.tools.write`, `evo.tools.destructive`, `evo.tools.spend`, `evo.tools.code`: `name` (required) and `arguments` of one operation
 
 The result of a gateway is the result of the operation. The gateway itself answers a tool error with
 `error` = `invalid` (arguments against the operation's schema, with `errors`), `not_found`, `forbidden`

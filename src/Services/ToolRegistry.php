@@ -199,8 +199,8 @@ final class ToolRegistry
         $applies = [
             'write' => $this->isWriteTool($toolName, $arguments) || $this->declaresChange($toolName),
             'destructive' => $this->isDestructiveTool($toolName),
-            'code' => $this->writesCode($toolName, $arguments),
             'spend' => $this->spendsMoney($toolName, $arguments),
+            'code' => $this->writesCode($toolName, $arguments),
         ];
 
         return array_keys(array_filter($applies)) ?: ['read'];
@@ -214,7 +214,7 @@ final class ToolRegistry
         return $categories[count($categories) - 1];
     }
 
-    /** A higher category some calls of the tool fall into, depending on their arguments; null when none does. */
+    /** A further category some calls of the tool fall into, depending on their arguments; null when none does. */
     public function raisedCategory(string $toolName): ?string
     {
         $toolName = trim($toolName);
@@ -311,7 +311,7 @@ final class ToolRegistry
         // A gateway is as its category; evo.tools.write also carries tools that overwrite.
         $gateway = GatewayCall::category($toolName);
         if ($gateway !== null && $gateway !== 'read') {
-            return ['readOnlyHint' => false, 'destructiveHint' => true] + ($gateway === 'spend' ? ['openWorldHint' => true] : []);
+            return ['readOnlyHint' => false, 'destructiveHint' => true] + (in_array($gateway, ['spend', 'code'], true) ? ['openWorldHint' => true] : []);
         }
 
         $spends = $this->spendsMoney($toolName) ? ['openWorldHint' => true] : [];

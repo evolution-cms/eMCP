@@ -12,8 +12,8 @@ claude mcp add --transport http example-com https://example.com/mcp/compact --he
 | `evo.tools.read` | operations that change nothing | `mcp:call` | always |
 | `evo.tools.write` | changes of the site or a connected service | `mcp:write` | write tools are on |
 | `evo.tools.destructive` | deleting, irreversible overwriting | `mcp:write`, `mcp:destructive` | write and destructive tools are on |
-| `evo.tools.code` | storing code the server executes | `mcp:write`, `mcp:code` | write and code tools are on, and the manager may edit code |
 | `evo.tools.spend` | calls that can cost money | `mcp:spend` | spend tools are on |
+| `evo.tools.code` | storing code the server executes | `mcp:write`, `mcp:code` | write and code tools are on, and the manager may edit code |
 
 ## Which one to use
 
@@ -62,7 +62,7 @@ Measured with 145 operations of twelve extras (the weight of words was chosen on
 
 - **The operation is judged, not the gateway.** Site switches, `deny_tools`, permissions, scopes, rate limits, queued calls and the audit log see the name and arguments of the operation inside, through the same code as a direct call. Search and skills authorise nothing.
 - **Every condition must hold.** An operation can write, delete, store code and cost money at once; then it needs the switch and scope of each.
-- **The highest category decides the gateway:** read < write < destructive < code < spend. It is judged with the arguments: `evo.settings` reads, with `set` it writes; saving a snippet is code, a chunk is a write. Through a lower gateway the call is refused as `emcp.wrong_gateway`, and the answer names the right one. A higher gateway may carry a lower call, but still asks for its own scopes.
+- **The highest category decides the gateway:** read < write < destructive < spend < code. Code is the highest because a snippet can delete data and spend money too, while a refund stores no code. It is judged with the arguments: `evo.settings` reads, with `set` it writes; saving a snippet is code, a chunk is a write. Through a lower gateway the call is refused as `emcp.wrong_gateway`, and the answer names the right one. A higher gateway may carry a lower call, but still asks for its own scopes.
 - A tool that asks `CallPermissions` whether this call may destroy or spend hears no more than its gateway covers.
 - Arguments are checked against the `inputSchema` of the operation before it runs (`invalid`, with `errors`).
 - `deny_tools` of the site and of the `content` server hold here too; the entry of the `compact` server can deny more, a gateway included.

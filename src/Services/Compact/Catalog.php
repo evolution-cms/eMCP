@@ -231,7 +231,9 @@ final class Catalog
         $definition = $tool->toArray();
         $annotations = (array)($definition['annotations'] ?? []) + $registry->annotationsFor($name);
         $raised = $registry->raisedCategory($name);
-        $gateway = GatewayCall::gatewayFor($registry->category($name));
+        $category = $registry->category($name);
+        $gateway = GatewayCall::gatewayFor($category);
+        $raisedGateway = GatewayCall::gatewayFor($raised !== null && !GatewayCall::covers($category, $raised) ? $raised : $category);
 
         return array_filter([
             'name' => $name,
@@ -241,8 +243,11 @@ final class Catalog
             'scopes' => ['mcp:call', ...$scopes->resolveToolScopes($name, [], $gateway)],
             // Some arguments make it another kind of call; a call through the wrong gateway names the right one.
             'some_calls_need' => $raised === null ? null : [
-                'gateway' => GatewayCall::gatewayFor($raised),
-                'scopes' => $scopes->resolveToolScopes($name, [], GatewayCall::gatewayFor($raised)),
+                'gateway' => $raisedGateway,
+                'scopes' => array_values(array_unique([
+                    ...$scopes->resolveToolScopes($name, [], $raisedGateway),
+                    ...$scopes->resolveToolScopes($name, [], GatewayCall::gatewayFor($raised)),
+                ])),
             ],
             'description' => $tool->description(),
             'annotations' => $annotations === [] ? null : $annotations,

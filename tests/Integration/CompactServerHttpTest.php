@@ -222,7 +222,7 @@ file_put_contents($files['servers'], '<?php return ' . var_export($servers, true
 $admin = $manager('admin', [], 1);
 $editor = $manager('editor', ['emcp']);
 $all = ['mcp:write', 'mcp:destructive', 'mcp:code', 'mcp:spend'];
-$kinds = ['read', 'write', 'destructive', 'code', 'spend'];
+$kinds = ['read', 'write', 'destructive', 'spend', 'code'];
 $full = $token($admin, ...$all);
 $readOnly = $token($admin);
 $old = $token($admin, 'mcp:write', 'mcp:destructive', 'mcp:code', 'mcp:admin');
@@ -247,7 +247,7 @@ $refused($full, 'spend', 'compactshop.job.run', 'tool_denied', 'Writing off', ['
 
 $switches(['system', 'write', 'destructive', 'code', 'spend']);
 $names = $listed('compact', $full);
-$check($names === ['evo.tools.search', 'evo.tools.read', 'evo.tools.write', 'evo.tools.destructive', 'evo.tools.code', 'evo.tools.spend'], 'The compact server has six tools: ' . json_encode($names));
+$check($names === ['evo.tools.search', 'evo.tools.read', 'evo.tools.write', 'evo.tools.destructive', 'evo.tools.spend', 'evo.tools.code'], 'The compact server has six tools: ' . json_encode($names));
 $check(array_diff(array_keys($tools), $listed('content', $full)) === [] && array_filter($listed('content', $full), static fn(string $name): bool => str_starts_with($name, 'evo.tools.')) === [],
     'The content server lists every tool directly and no gateway');
 
@@ -257,7 +257,7 @@ $needs = [
     'compactshop.order.delete' => ['destructive', ['mcp:write', 'mcp:destructive']],
     'compactshop.hook.save' => ['code', ['mcp:write', 'mcp:code']],
     'compactshop.stock.buy' => ['spend', ['mcp:spend']],
-    'compactshop.everything' => ['spend', $all],
+    'compactshop.everything' => ['code', $all],
 ];
 foreach ($needs as $tool => [$kind, $scopes]) {
     $runs($token($admin, ...$scopes), $kind, $tool, 'Exactly the scopes needed');
@@ -271,6 +271,8 @@ foreach ($needs as $tool => [$kind, $scopes]) {
         $refused($readOnly, $lower, $tool, 'scope_denied', 'Lower gateway without scopes');
     }
 }
+// Consent to spending is no consent to code: the spend gateway stores none.
+$refused($full, 'spend', 'compactshop.hook.save', 'emcp.wrong_gateway', 'Code through the spend gateway');
 // A higher gateway may carry a lower call, but asks for its own scopes too.
 $runs($full, 'spend', 'compactshop.order.read', 'Higher gateway', ['id' => 1]);
 $refused($readOnly, 'spend', 'compactshop.order.read', 'mcp:spend', 'Higher gateway without its scope', ['id' => 1]);
@@ -352,7 +354,7 @@ foreach (['inputSchema', 'outputSchema', 'description', 'annotations'] as $part)
     $check(($definition[$part] ?? null) == ($listedTools['compactshop.order.read'][$part] ?? null), "Search returns the original {$part}");
 }
 $definition = $search($full, ['names' => ['compactshop.everything']])['tools'][0];
-$check($definition['gateway'] === 'evo.tools.spend' && $definition['categories'] === ['write', 'destructive', 'code', 'spend']
+$check($definition['gateway'] === 'evo.tools.code' && $definition['categories'] === ['write', 'destructive', 'spend', 'code']
     && array_diff(['mcp:call', ...$all], $definition['scopes']) === [], 'Search names gateway, categories and scopes: ' . json_encode($definition));
 $definition = $search($full, ['names' => ['compactshop.job.run']])['tools'][0];
 $check($definition['gateway'] === 'evo.tools.write' && $definition['some_calls_need']['gateway'] === 'evo.tools.spend', 'And that some calls spend: ' . json_encode($definition));
