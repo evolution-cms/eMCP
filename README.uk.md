@@ -90,7 +90,7 @@ php artisan make:mcp-tool HealthTool
 доповнень.
 
 ```bash
-claude plugin marketplace add evolution-cms/evo-mcp
+claude plugin marketplace add evolution-cms/eMCP
 claude plugin install emcp@evolution-cms
 claude plugin install aimage@evolution-cms   # приклад - опційно, з elcreator/aimage
 ```

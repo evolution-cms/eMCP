@@ -7,6 +7,7 @@ namespace EvolutionCMS\eMCP\Http\Controllers;
 use EvolutionCMS\eMCP\Support\ToolContract;
 
 use EvolutionCMS\eMCP\Middleware\EnsureMcpScopes;
+use EvolutionCMS\eMCP\Servers\CompactServer;
 use EvolutionCMS\eMCP\Services\AuditLogger;
 use EvolutionCMS\eMCP\Services\ExtrasAdmin;
 use EvolutionCMS\eMCP\Services\ScopePolicy;
@@ -192,6 +193,9 @@ class McpManagerController
 
         $server = app()->make($serverClass, ['transport' => $transport]);
         $server->start();
+        if ($server instanceof CompactServer) {
+            $server->open($handle, $request->attributes->get(JsonRpcPayload::GRANTED_SCOPES));
+        }
         // After start(): boot() may add tools.
         $this->securityPolicy->restrictServer($server, $handle);
         $refusal = $this->refuseServedTool($request, $handle);
@@ -199,6 +203,9 @@ class McpManagerController
             return [$refusal, null];
         }
         $response = $transport->run();
+        if ($server instanceof CompactServer && $server->refusal() !== null) {
+            $request->attributes->set('emcp.gateway.refused', $server->refusal());
+        }
 
         // laravel/mcp 0.x issued this on initialize; clients send it back, and eMCP keys the per-client
         // tool catalog (ToolListNotifications) on it. Nothing is stored for it on the server.
@@ -508,8 +515,8 @@ class McpManagerController
     }
 
     /**
-     * Calls to destructive tools and calls that store backend code are marked so they can be
-     * found in the audit log.
+     * Calls to destructive tools and calls that store backend code or can cost money are marked so
+     * they can be found in the audit log. A compact call is always recorded with the tool inside.
      *
      * @return array<string, mixed>
      */
@@ -520,6 +527,7 @@ class McpManagerController
         if ($toolName === null) {
             return [];
         }
+        $gateway = JsonRpcPayload::gateway($request);
 
         $registry = app(ToolRegistry::class);
         $extra = [];
@@ -529,6 +537,16 @@ class McpManagerController
         }
         if ($registry->writesCode($toolName, JsonRpcPayload::argumentsOf($payload))) {
             $extra['executes_code'] = true;
+        }
+        if ($registry->spendsMoney($toolName, JsonRpcPayload::argumentsOf($payload))) {
+            $extra['spends_money'] = true;
+        }
+        if ($gateway !== null) {
+            $extra['gateway'] = $gateway;
+            $refused = $request->attributes->get('emcp.gateway.refused');
+            if ($refused !== null) {
+                $extra['refused'] = $refused;
+            }
         }
 
         return $extra === [] ? [] : ['source' => 'mcp', 'tool' => $toolName] + $extra;

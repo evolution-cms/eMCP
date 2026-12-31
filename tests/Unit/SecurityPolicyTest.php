@@ -54,6 +54,7 @@ namespace {
         }
     }
 
+    require_once __DIR__ . '/../../src/Support/GatewayCall.php';
     require_once __DIR__ . '/../../src/Services/SecurityPolicy.php';
 
     $policy = new SecurityPolicy();

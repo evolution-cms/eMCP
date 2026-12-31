@@ -14,6 +14,7 @@
     "php": "^8.3",
     "evolution-cms/evolution": "^3.5.2",
     "evolutioncms-services/document-manager": "^1.1",
+    "justinrainbow/json-schema": "^5.3 || ^6.0",
     "laravel/mcp": "^1.2.1",
     "seiger/sapi": "^1.0",
     "seiger/stask": "^1.0.10 || ^2.0",
@@ -28,6 +29,7 @@
     ]
   },
   "suggest": {
+    "elcreator/aevoast": "Search of the compact server by meaning, not only by words (php artisan emcp:search:index)",
     "evolution-cms/eoauth2server": "OAuth sign-in for ChatGPT and other remote MCP clients"
   },
   "scripts": {
@@ -39,6 +41,8 @@
     "test:unit:extras-admin": "php tests/Unit/ExtrasAdminTest.php",
     "test:unit:extras-worker-environment": "php tests/Unit/ExtrasWorkerEnvironmentTest.php",
     "test:unit:call-permissions": "php tests/Unit/CallPermissionsTest.php",
+    "test:unit:compact-mode": "php tests/Unit/CompactModeTest.php",
+    "test:unit:tool-vectors": "php tests/Unit/ToolVectorsTest.php",
     "test:unit:api-auth-mode": "php tests/Unit/ApiAuthModeMiddlewareTest.php",
     "test:unit:oauth-bridge": "php tests/Unit/OAuthBridgeTest.php",
     "test:unit:oauth-connections": "php tests/Unit/OAuthConnectionsTest.php",
@@ -69,6 +73,7 @@
     "test:integration:transport": "php tests/Integration/TransportEndpointsHttpTest.php",
     "test:integration:toolset-v2": "php tests/Integration/ToolsetV2SqliteHttpTest.php",
     "test:integration:server-policy": "php tests/Integration/ServerPolicyHttpTest.php",
+    "test:integration:compact-server": "php tests/Integration/CompactServerHttpTest.php",
     "test:integration:closure": "php tests/Integration/ClosureTableInvariantsHttpTest.php",
     "test:integration:migrations": "php tests/Integration/MigrationCycleRuntimeTest.php",
     "test:integration:runtime": "php tests/Integration/RuntimeIntegrationHttpTest.php",
@@ -104,6 +109,8 @@
       "@test:unit:extras-admin",
       "@test:unit:extras-worker-environment",
       "@test:unit:call-permissions",
+      "@test:unit:compact-mode",
+      "@test:unit:tool-vectors",
       "@test:unit:api-auth-mode",
       "@test:unit:oauth-bridge",
       "@test:unit:oauth-connections",

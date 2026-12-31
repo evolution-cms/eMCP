@@ -163,11 +163,11 @@ jobs:
           fi
 
       # Tools that are switched off are not listed; this throwaway site lists them all.
-      - name: Turn on write, destructive and code tools
+      - name: Turn on write, destructive, code and spend tools
         working-directory: evo/core
         run: |
           settings=custom/config/cms/settings/eMCP.php
-          for switch in enable_write_tools enable_destructive_tools enable_code_tools; do
+          for switch in enable_write_tools enable_destructive_tools enable_code_tools enable_spend_tools; do
             sed -i "s/'$switch' => false/'$switch' => true/" "$settings"
             # An older emcp_ref may not have every switch.
             if grep -q "'$switch' => false" "$settings"; then exit 1; fi

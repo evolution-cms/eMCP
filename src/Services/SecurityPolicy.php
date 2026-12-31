@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace EvolutionCMS\eMCP\Services;
 
+use EvolutionCMS\eMCP\Servers\CompactServer;
 use EvolutionCMS\eMCP\Support\BackendCode;
+use EvolutionCMS\eMCP\Support\GatewayCall;
+use EvolutionCMS\eMCP\Tools\Compact\GatewayTool;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Tool;
@@ -53,6 +56,7 @@ final class SecurityPolicy
             || $this->isWriteToolDenied($toolName, $arguments)
             || $this->isDestructiveToolDenied($toolName)
             || $this->isCodeWriteDenied($toolName, $arguments)
+            || $this->isSpendDenied($toolName, $arguments)
         ) {
             return true;
         }
@@ -62,7 +66,7 @@ final class SecurityPolicy
 
     /**
      * Whether `tools/list` should leave the tool out for the current user: it is on a deny list,
-     * the site switched its kind (write, destructive, code) off, or the user lacks the permission
+     * the site switched its kind (write, destructive, code, spend) off, or the user lacks the permission
      * it requires. Scopes do not hide a tool: a 403 lets an OAuth client ask for the missing one.
      */
     public function isToolHidden(string $serverHandle, string $toolName): bool
@@ -77,7 +81,23 @@ final class SecurityPolicy
             || $this->isWriteToolDenied($toolName)
             || $this->isDestructiveToolDenied($toolName)
             || (($this->registry()?->isCodeTool($toolName) ?? false) && $this->isCodeWriteDenied($toolName))
+            || $this->isSpendDenied($toolName)
+            || $this->isGatewayClosed($toolName)
             || !$this->isToolPermitted($toolName);
+    }
+
+    /** A compact gateway for a kind of tools the site has switched off, or that this user may not call. */
+    private function isGatewayClosed(string $toolName): bool
+    {
+        $on = static fn(string $kind): bool => (bool)config('cms.settings.eMCP.security.enable_' . $kind . '_tools', false);
+
+        return match (GatewayCall::category($toolName)) {
+            'write' => !$on('write'),
+            'destructive' => !$on('write') || !$on('destructive'),
+            'code' => !$on('write') || !$on('code') || !$this->mayWriteCode(),
+            'spend' => !$on('spend'),
+            default => false,
+        };
     }
 
     /**
@@ -113,7 +133,10 @@ final class SecurityPolicy
         $groups = [];
         foreach ($tools as $key => $tool) {
             if (!is_array($tool)) {
-                if (!$this->isToolHidden($serverHandle, $this->servedName($tool))) {
+                $name = $this->servedName($tool);
+                // A call of a gateway name is judged by the tool inside, so only a real gateway may have one.
+                $impostor = GatewayCall::isGateway($name) && !is_a($tool, GatewayTool::class, true);
+                if (!$impostor && !$this->isToolHidden($serverHandle, $name)) {
                     $visible[] = $tool;
                 }
                 continue;
@@ -123,7 +146,8 @@ final class SecurityPolicy
                 // The group's own tool runs its members without a tools/call of their own, so the
                 // scopes of these would not be checked: they are listed directly instead.
                 $name = $this->servedName($grouped);
-                if ($this->isWriteTool($name) || ($this->registry()?->isDestructiveTool($name) ?? false) || $this->writesCode($name)) {
+                $registry = $this->registry();
+                if ($registry === null || $registry->category($name) !== 'read' || $registry->raisedCategory($name) !== null) {
                     $visible[] = $grouped;
                 } else {
                     $groups[$key][] = $grouped;
@@ -194,6 +218,20 @@ final class SecurityPolicy
     }
 
     /**
+     * SpendsMoney tools, unless the site allows spending.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function isSpendDenied(string $toolName, array $arguments = []): bool
+    {
+        if ((bool)config('cms.settings.eMCP.security.enable_spend_tools', false)) {
+            return false;
+        }
+
+        return $this->registry()?->spendsMoney($toolName, $arguments) ?? false;
+    }
+
+    /**
      * Whether the instance refuses an Extras mutation over the API: it needs its own opt-in,
      * install the write policy as well, and uninstall the destructive policy on top.
      */
@@ -254,6 +292,25 @@ final class SecurityPolicy
             return true;
         }
 
+        if ($code && !$this->mayWriteCode()) {
+            return false;
+        }
+
+        return $permissions === null || $this->hasAnyPermission($permissions);
+    }
+
+    private function mayWriteCode(): bool
+    {
+        return $this->hasAnyPermission(BackendCode::permissions());
+    }
+
+    /**
+     * Whether a manager is signed in who holds one of the permissions, or is an administrator (role 1).
+     *
+     * @param  array<int, string>  $permissions
+     */
+    private function hasAnyPermission(array $permissions): bool
+    {
         if (!function_exists('evo') || !evo()->isLoggedIn('mgr')) {
             return false;
         }
@@ -262,18 +319,6 @@ final class SecurityPolicy
             return true;
         }
 
-        if ($code && !$this->hasAnyPermission(BackendCode::permissions())) {
-            return false;
-        }
-
-        return $permissions === null || $this->hasAnyPermission($permissions);
-    }
-
-    /**
-     * @param  array<int, string>  $permissions
-     */
-    private function hasAnyPermission(array $permissions): bool
-    {
         foreach ($permissions as $permission) {
             if (evo()->hasPermission($permission, 'mgr')) {
                 return true;
@@ -307,22 +352,13 @@ final class SecurityPolicy
     }
 
     /**
+     * The tool a tools/call runs; for a compact gateway, the one inside.
+     *
      * @param  array<string, mixed>  $jsonRpc
      */
     public function resolveToolName(array $jsonRpc): ?string
     {
-        if (trim((string)($jsonRpc['method'] ?? '')) !== 'tools/call') {
-            return null;
-        }
-
-        $params = $jsonRpc['params'] ?? null;
-        if (!is_array($params)) {
-            return null;
-        }
-
-        $name = trim((string)($params['name'] ?? ''));
-
-        return $name !== '' ? $name : null;
+        return GatewayCall::effective($jsonRpc)['name'] ?? null;
     }
 
     /**
@@ -366,7 +402,13 @@ final class SecurityPolicy
                 continue;
             }
 
-            return $this->normalizePatterns($server['security']['deny_tools'] ?? []);
+            $patterns = $this->normalizePatterns($server['security']['deny_tools'] ?? []);
+            // The compact server runs the tools of the content server: what that one denies stays denied.
+            if (is_a((string)($server['class'] ?? ''), CompactServer::class, true) && $serverHandle !== CompactServer::SOURCE) {
+                $patterns = [...$patterns, ...$this->serverToolDenyPatterns(CompactServer::SOURCE)];
+            }
+
+            return $patterns;
         }
 
         return [];

@@ -223,6 +223,8 @@ Required keys:
 - `security.allow_servers`: array, default `['*']`.
 - `security.deny_tools`: array, default `[]`.
 - `security.enable_write_tools`: bool, default `false`.
+- `security.enable_spend_tools`: bool, default `false`.
+- `auth.spend_scope`: string, default `mcp:spend`.
 - `actor.mode`: `initiator|service`, default `initiator`.
 - `actor.service_username`: string, default `MCP`.
 - `actor.service_role`: string, default `MCP`.
@@ -400,6 +402,13 @@ Runtime policy resolution order:
 - debug mode: throw exception.
 - production mode: warning + reject registration.
 
+## 6.6 Compact server (MUST)
+- `/mcp/compact` MUST expose at most six tools: `evo.tools.search|read|write|destructive|spend|code`. It serves the tools of the `content` server and MUST NOT change that server.
+- A `tools/call` of a gateway is resolved to the operation inside (name and arguments) once, in `GatewayCall::effective()`. Every authorisation, limit, queue and audit step MUST judge that operation; there is no second authorisation path.
+- Categories are ordered `read < write < destructive < spend < code` (code the server executes can do all the others). A gateway MUST refuse an operation of a higher category (`emcp.wrong_gateway`) and requires the scopes of its own category on top of those of the operation.
+- Arguments MUST match the `inputSchema` of the operation before it runs.
+- Only gateway classes of eMCP may carry the name of a gateway.
+
 ## 7. Auth, ACL, Scopes
 
 ## 7.1 Permissions (Evo ACL)
@@ -428,7 +437,8 @@ Migration style MUST follow robust idempotent pattern from `sTask/ePasskeys`:
 - `initialize`, `ping`, `tools/list`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, `completion/complete` -> require `mcp:read`.
 - `tools/call` -> require `mcp:call`.
 - server admin/service endpoints -> require `mcp:admin`.
-- wildcard `*` bypasses specific checks.
+- wildcard `*` bypasses specific checks, except `mcp:spend`.
+- a call of a `SpendsMoney` tool requires `mcp:spend` on top of the scopes of its other markers. No other scope implies it, and existing tokens MUST NOT gain it by an update.
 
 Resolution order (MUST):
 - per-server override from `mcp.servers[*].scope_map` (if defined)
@@ -675,6 +685,8 @@ Sensitive-field policy (MUST):
 - Mutating tools require `emcp_manage` (manager mode).
 - Mutating tools require `mcp:admin` (API mode).
 
+- Tools that can cost money (`SpendsMoney`) require `security.enable_spend_tools=true` and `mcp:spend`.
+
 Default behavior remains deny-by-default.
 
 ## 10.6 Tool execution streaming constraints (Gate B+)
@@ -779,6 +791,8 @@ Required fields:
 - `context`
 - `duration_ms`
 - `task_id` (if async)
+
+Marked calls add `extra.tool` with `extra.destructive`, `extra.executes_code`, `extra.spends_money`; calls through the compact server also `extra.gateway`, and `extra.refused` when the gateway refused. `extra.tool` is always the operation, never the gateway alone.
 
 Recommended orchestration fields (Post-MVP SHOULD):
 - `intent_id`

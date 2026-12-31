@@ -7,16 +7,20 @@ namespace EvolutionCMS\eMCP\Services;
 use EvolutionCMS\eMCP\Contracts\DestructiveSite;
 use EvolutionCMS\eMCP\Contracts\ExecutesCode;
 use EvolutionCMS\eMCP\Contracts\RequiresPermission;
+use EvolutionCMS\eMCP\Contracts\SpendsMoney;
 use EvolutionCMS\eMCP\Contracts\ToolProvider;
 use EvolutionCMS\eMCP\Contracts\WritesSite;
 use EvolutionCMS\eMCP\Servers\ContentServer;
 use EvolutionCMS\eMCP\Support\BackendCode;
+use EvolutionCMS\eMCP\Support\GatewayCall;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Primitive;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use ReflectionClass;
 
 /**
@@ -43,6 +47,14 @@ final class ToolRegistry
         'evo.write.cache.clear' => false,
         // Only a call with `set` writes, but annotations describe the tool, not a call.
         'evo.settings' => true,
+    ];
+
+    /** Built-in tools whose arguments can raise a call to a higher category: name => that category. */
+    private const BUILTIN_RAISED = [
+        'evo.settings' => 'write',
+        'evo.write.content.create' => 'code',
+        'evo.write.content.update' => 'code',
+        'evo.write.elements.save' => 'code',
     ];
 
     /** @var array<string, array<int, class-string>> handle => classes from providers, in order */
@@ -152,6 +164,87 @@ final class ToolRegistry
     }
 
     /**
+     * Whether this call can cost money: a SpendsMoney tool, unless its spends() says otherwise
+     * for these arguments.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function spendsMoney(string $toolName, array $arguments = []): bool
+    {
+        $class = $this->classFor(trim($toolName));
+        if ($class === null || !is_subclass_of($class, SpendsMoney::class)) {
+            return false;
+        }
+        if (!method_exists($class, 'spends')) {
+            return true;
+        }
+
+        try {
+            return $class::spends($arguments) !== false;
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
+    /**
+     * Every category a call falls into, the least privileged first; `read` alone when it is
+     * neither marked nor declares itself as changing something.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return non-empty-list<string>
+     */
+    public function categories(string $toolName, array $arguments = []): array
+    {
+        $toolName = trim($toolName);
+        $applies = [
+            'write' => $this->isWriteTool($toolName, $arguments) || $this->declaresChange($toolName),
+            'destructive' => $this->isDestructiveTool($toolName),
+            'spend' => $this->spendsMoney($toolName, $arguments),
+            'code' => $this->writesCode($toolName, $arguments),
+        ];
+
+        return array_keys(array_filter($applies)) ?: ['read'];
+    }
+
+    /** The category that decides which gateway carries the call: the highest that applies. */
+    public function category(string $toolName, array $arguments = []): string
+    {
+        $categories = $this->categories($toolName, $arguments);
+
+        return $categories[count($categories) - 1];
+    }
+
+    /** A further category some calls of the tool fall into, depending on their arguments; null when none does. */
+    public function raisedCategory(string $toolName): ?string
+    {
+        $toolName = trim($toolName);
+        if (isset(self::BUILTIN_RAISED[$toolName])) {
+            return self::BUILTIN_RAISED[$toolName];
+        }
+        $class = $this->classFor($toolName);
+
+        return $class !== null && is_subclass_of($class, SpendsMoney::class) && !$this->spendsMoney($toolName) ? 'spend' : null;
+    }
+
+    /** An unmarked tool whose own annotations say that it is not read-only. */
+    private function declaresChange(string $toolName): bool
+    {
+        $class = $this->classFor($toolName);
+        if ($class === null) {
+            return false;
+        }
+        $reflection = new ReflectionClass($class);
+        foreach ([IsReadOnly::class => false, IsDestructive::class => true] as $annotation => $changes) {
+            $attribute = $reflection->getAttributes($annotation)[0] ?? null;
+            if ($attribute !== null && $attribute->newInstance()->value === $changes) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether a destructive tool's effect can be undone (soft delete). Irreversible unless the
      * tool says otherwise through a static reversible() method.
      */
@@ -215,8 +308,18 @@ final class ToolRegistry
             return ['readOnlyHint' => false, 'destructiveHint' => self::BUILTIN_DESTRUCTIVE[$toolName]];
         }
 
+        // A gateway is as its category; evo.tools.write also carries tools that overwrite.
+        $gateway = GatewayCall::category($toolName);
+        if ($gateway !== null && $gateway !== 'read') {
+            return ['readOnlyHint' => false, 'destructiveHint' => true] + (in_array($gateway, ['spend', 'code'], true) ? ['openWorldHint' => true] : []);
+        }
+
+        $spends = $this->spendsMoney($toolName) ? ['openWorldHint' => true] : [];
         if ($this->isDestructiveTool($toolName) || $this->isCodeTool($toolName)) {
-            return ['readOnlyHint' => false, 'destructiveHint' => true];
+            return ['readOnlyHint' => false, 'destructiveHint' => true] + $spends;
+        }
+        if ($spends !== []) {
+            return ['readOnlyHint' => false] + $spends;
         }
 
         if ($this->isWriteTool($toolName)) {

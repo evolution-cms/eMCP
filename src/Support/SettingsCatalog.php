@@ -22,6 +22,7 @@ final class SettingsCatalog
         'security.enable_write_tools' => 'enable_write_tools',
         'security.enable_destructive_tools' => 'enable_destructive_tools',
         'security.enable_code_tools' => 'enable_code_tools',
+        'security.enable_spend_tools' => 'enable_spend_tools',
         'security.enable_extras_mutations' => 'enable_extras_mutations',
         'tokens.self_service' => 'self_service',
         'rate_limit.enabled' => 'rate_limit',

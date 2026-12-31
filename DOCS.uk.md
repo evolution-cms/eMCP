@@ -179,6 +179,7 @@ return [
         'enable_write_tools' => false,
         'enable_destructive_tools' => false,
         'enable_code_tools' => false,
+        'enable_spend_tools' => false,
         'enable_extras_mutations' => false,
     ],
 
@@ -324,11 +325,13 @@ if (interface_exists(\EvolutionCMS\eMCP\Contracts\ToolProvider::class)) {
 | `WritesSite` | Write tool: відхиляється, якщо не ввімкнено `security.enable_write_tools` і токен не має `auth.write_scope` (`mcp:write`). Поки перемикач вимкнено, прихований у `tools/list`; токен без цього scope усе одно його бачить. |
 | `DestructiveSite` (розширює `WritesSite`) | Видаляє або незворотно перезаписує дані. Додатково потребує `security.enable_destructive_tools` і `auth.destructive_scope` (`mcp:destructive`); поки вимкнено, прихований у `tools/list`; виклики позначаються в audit log (`extra.destructive`, `extra.reversible`, `extra.source = mcp`). Додайте `public static function reversible(): bool`, що повертає true для soft delete. |
 | `ExecutesCode` (розширює `WritesSite`) | Зберігає код, який виконує сервер: PHP, виконуваний файл, binding `@EVAL` / `@SELECT` / `@INCLUDE`, SQL. Додатково потребує `security.enable_code_tools`, `auth.code_scope` (`mcp:code`) і, для власника токена, permission, що вже дає доступ до backend-коду в менеджері (`save_snippet`, `save_plugin` або `save_module`, як це визначає `BackendCodePermissions` в Evo). Поки вимкнено або не дозволено, прихований у `tools/list`; виклики позначаються в audit log (`extra.executes_code`). Позначайте весь tool, якщо будь-який його виклик може записувати код. |
+| `SpendsMoney` | Виклик може коштувати власнику сайту грошей: платні API-кредити або токени, платна генерація, придбання, повернення коштів, платна підписка. Потребує `security.enable_spend_tools` і `auth.spend_scope` (`mcp:spend`); поки перемикач вимкнено, прихований у `tools/list`; виклики позначаються в audit log (`extra.spends_money`). Отримання платежу та читання балансів, цін, рахунків чи статистики витратою не є. Не залежить від інших маркерів: tool, що також змінює сайт, реалізує ще й `WritesSite` і потребує обох дозволів. Якщо витрачають лише деякі виклики, додайте `public static function spends(array $arguments): bool`; коли визначити неможливо, він має повертати true. |
 | `RequiresPermission` | `public static function permission(): string\|array` повертає Evo permission або список, де достатньо будь-якого одного. Перевіряється для власника токена до запуску tool (`403 permission_denied`) на кожному transport; для користувачів без нього tool прихований у `tools/list`. Роль 1 проходить завжди. Немає manager identity (`auth.mode = none`, CLI, async worker) — немає доступу. |
 
 `tools/list` також отримує анотації `readOnlyHint` / `destructiveHint` з цих маркерів (hints, які
 tool задає сам, зберігаються). Це підказки для клієнта, а не захист:
 - `DestructiveSite`, `ExecutesCode`: `destructiveHint: true`.
+- `SpendsMoney`: `readOnlyHint: false`, `openWorldHint: true`.
 - `WritesSite`: лише `readOnlyHint: false`. MCP трактує відсутній `destructiveHint` як true, тож
   tool, що лише додає дані, сам вказує це через `#[IsDestructive(false)]`.
 - Вбудовані: `evo.write.content.update` і `evo.write.elements.save` перезаписують наявні дані без
@@ -448,10 +451,12 @@ Default allowlist моделей:
   токен, виданий з ним, також отримує `mcp:write`, `mcp:call` і `mcp:read`
 - `mcp:code` (`auth.code_scope`): додатково потрібен для викликів, що зберігають backend-код (див.
   `ExecutesCode`); токен, виданий з ним, також отримує `mcp:write`, `mcp:call` і `mcp:read`
+- `mcp:spend` (`auth.spend_scope`): додатково потрібен для викликів, що можуть коштувати грошей (див.
+  `SpendsMoney`); токен, виданий з ним, також отримує `mcp:call` і `mcp:read`. Жоден інший scope його не включає
 
 Правила:
 - якщо `auth.require_scopes=true`, перевірка scope обовʼязкова
-- `*` у token scopes дає повний MCP доступ
+- `*` у token scopes дає повний MCP доступ, крім `mcp:spend`, який треба вказати явно
 
 ## 9) Режими аутентифікації
 Підтримувані режими:

@@ -55,7 +55,9 @@ class EnsureMcpScopes
         $request->attributes->set(JsonRpcPayload::GRANTED_SCOPES, $this->scopePolicy->requestScopes($request));
 
         $toolName = JsonRpcPayload::toolName($request);
-        $toolScopes = $toolName === null ? [] : $this->scopePolicy->resolveToolScopes($toolName, JsonRpcPayload::toolArguments($request));
+        $toolScopes = $toolName === null ? [] : $this->scopePolicy->resolveToolScopes(
+            $toolName, JsonRpcPayload::toolArguments($request), JsonRpcPayload::gateway($request)
+        );
         // ExtrasAdmin checks these itself, behind the rate limit and with an audit entry. Only a client stopped here
         // for the admin scope hears about all of them now, to get them in one approval.
         if ($oauth && ExtrasAdmin::handles($method) && !$this->scopePolicy->requestHasScope($request, $requiredScope)) {

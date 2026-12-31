@@ -52,12 +52,16 @@ Goal: execute methods/tools beyond granted authority.
 - B2: API `tools/call` with only `mcp:read`.
 - B3: third-party package overrides `evo.*` tool behavior.
 - B4: duplicate registration shadows secure tool with permissive one.
+- B5: privileged operation called through a less privileged gateway of the compact server.
+- B6: a token issued for writing spends money (paid API, refund).
 
 Mitigations:
 - deny-by-default ACL and scope matrix
 - namespace governance (`evo.*` reserved for core)
 - global tool-name uniqueness + fail-fast/warning+reject policy
 - ecosystem override restrictions
+- a gateway call is judged as the operation inside, once before the server and again before it runs; a lower gateway is refused
+- `mcp:spend` is never implied, not even by `*`, and has its own site switch
 
 ### C. Denial of Service
 Goal: exhaust compute/IO through heavy MCP calls.
@@ -96,7 +100,7 @@ Mitigations:
 
 ## 6. Residual Risks
 - Upstream MCP behavior changes across minor versions.
-- Misconfiguration risk in third-party package extensions.
+- Misconfiguration risk in third-party package extensions. `mcp:spend` limits tools, not code: whoever holds `mcp:code` can store a snippet that spends money or deletes data. A paid tool without `SpendsMoney` (an extra not updated yet) is gated by its other markers only.
 - Operational SSE/proxy misconfiguration under production load.
 
 ## 7. Security Review Gate

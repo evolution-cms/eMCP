@@ -247,6 +247,7 @@ namespace {
 
     $root = dirname(__DIR__, 2);
     require_once $root . '/src/Support/BackendCode.php';
+    require_once $root . '/src/Support/GatewayCall.php';
     require_once $root . '/src/Services/ToolRegistry.php';
     require_once $root . '/src/Services/SecurityPolicy.php';
     require_once $root . '/src/Support/JsonRpcPayload.php';

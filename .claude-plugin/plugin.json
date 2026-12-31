@@ -1,14 +1,14 @@
 {
   "name": "emcp",
   "displayName": "Evolution CMS eMCP",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Operate Evolution CMS sites through eMCP, discover tools from installed Extras and check catalog availability before installing Extras.",
   "author": {
     "name": "Evolution CMS team",
     "url": "https://evo.im"
   },
-  "homepage": "https://github.com/evolution-cms/evo-mcp",
-  "repository": "https://github.com/evolution-cms/evo-mcp",
+  "homepage": "https://github.com/evolution-cms/eMCP",
+  "repository": "https://github.com/evolution-cms/eMCP",
   "license": "MIT",
   "keywords": ["evolution-cms", "mcp", "cms", "emcp"]
 }
