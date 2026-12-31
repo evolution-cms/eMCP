@@ -4,6 +4,8 @@ Install and configure `evolution-cms/eoauth2server` on the same Evo site to allo
 
 OAuth runs with the signed-in manager's existing eMCP permissions. Personal access tokens continue to work in `pat` mode. Set `auth.oauth.enabled` to `false` to turn OAuth sign-in off.
 
+OAuth needs the site at the root of its host: a site in a subfolder (`https://example.com/cms/`) uses personal access tokens. `route.api_prefix` may contain letters, digits, `-`, `_` and `/`; with other characters (`v1.0/mcp`) tokens work, and OAuth is not offered and says so in the log.
+
 ## Scopes
 
 An OAuth client can be granted the same scopes as a personal access token. `mcp:read` and `mcp:call` are the default.
@@ -32,7 +34,7 @@ Keep the standard values of `auth.write_scope`, `auth.destructive_scope` and `au
 
 When OAuth sign-in works and the installed eOAuth2Server is recent enough, **Tools → MCP tokens** shows two more blocks. Without either, they are hidden.
 
-- **Connected apps** lists the apps you approved for an MCP endpoint of this site: app, host, scopes, when it was approved and last used. **Disconnect** ends one connection after a confirmation. You see and end your own connections only. Connections to other resources of the site are managed on the **OAuth access** page of eOAuth2Server.
+- **Connected apps** lists the apps you approved for an MCP endpoint of this site: app, host, scopes, when it was approved and last used. **Disconnect** ends one connection after a confirmation. You see and end your own connections only. Connections to other resources of the site are not listed here. The scopes shown include the ones a granted scope brings with it.
 - **Client ID for a chat** is for chats that ask for a client ID and secret (Gemini, Le Chat and others). Pick an enabled app and, for apps that register a callback pattern, paste the exact callback URL the chat shows. The client ID and secret are shown once, like a token. Your own clients are listed and can be deleted, which ends their connections.
 
 With OAuth sign-in, the first block of **Tools → MCP tokens** is the endpoint address to give ChatGPT, Claude and other chats, with a **Copy** button and where each chat takes it. The Claude Code and Codex snippets, a new token and a new client secret have a **Copy** button too. **MCP tokens** and **MCP settings** link to **OAuth access** when eOAuth2Server is installed (for managers with the `settings` permission), and an eOAuth2Server with `ResourceRegistry::addPage()` links back to them.

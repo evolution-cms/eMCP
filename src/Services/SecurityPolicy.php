@@ -6,6 +6,8 @@ namespace EvolutionCMS\eMCP\Services;
 
 use EvolutionCMS\eMCP\Support\BackendCode;
 use Illuminate\Support\Str;
+use Laravel\Mcp\Server;
+use Laravel\Mcp\Server\Tool;
 
 final class SecurityPolicy
 {
@@ -47,7 +49,8 @@ final class SecurityPolicy
         }
 
         if (
-            $this->isWriteToolDenied($toolName)
+            $this->isSystemToolDenied($toolName)
+            || $this->isWriteToolDenied($toolName, $arguments)
             || $this->isDestructiveToolDenied($toolName)
             || $this->isCodeWriteDenied($toolName, $arguments)
         ) {
@@ -70,10 +73,78 @@ final class SecurityPolicy
         }
 
         return $this->matchesDenyList($serverHandle, $toolName)
+            || $this->isSystemToolDenied($toolName)
             || $this->isWriteToolDenied($toolName)
             || $this->isDestructiveToolDenied($toolName)
             || (($this->registry()?->isCodeTool($toolName) ?? false) && $this->isCodeWriteDenied($toolName))
             || !$this->isToolPermitted($toolName);
+    }
+
+    /**
+     * Take the tools this user may not call out of a server, whoever wrote it: a tool that is not
+     * there can be neither listed nor called, over HTTP or stdio.
+     */
+    public function restrictServer(Server $server, string $serverHandle): void
+    {
+        $restrict = fn(array $tools): array => $this->visibleTools($serverHandle, $tools);
+
+        // Laravel MCP has no public access to the list.
+        (function () use ($restrict): void {
+            $this->tools = $restrict($this->tools);
+        })->call($server);
+
+        // Of two tools with one name the server runs the first, so that one is judged.
+        $served = [];
+        (function () use (&$served): void {
+            array_walk_recursive($this->tools, static function (mixed $tool) use (&$served): void {
+                $served[] = $tool;
+            });
+        })->call($server);
+        array_map($this->servedName(...), array_reverse($served));
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $tools  Tool objects, class names and ToolSearch groups
+     * @return array<int|string, mixed>
+     */
+    private function visibleTools(string $serverHandle, array $tools): array
+    {
+        $visible = [];
+        $groups = [];
+        foreach ($tools as $key => $tool) {
+            if (!is_array($tool)) {
+                if (!$this->isToolHidden($serverHandle, $this->servedName($tool))) {
+                    $visible[] = $tool;
+                }
+                continue;
+            }
+
+            foreach ($this->visibleTools($serverHandle, $tool) as $grouped) {
+                // The group's own tool runs its members without a tools/call of their own, so the
+                // scopes of these would not be checked: they are listed directly instead.
+                $name = $this->servedName($grouped);
+                if ($this->isWriteTool($name) || ($this->registry()?->isDestructiveTool($name) ?? false) || $this->writesCode($name)) {
+                    $visible[] = $grouped;
+                } else {
+                    $groups[$key][] = $grouped;
+                }
+            }
+        }
+
+        return $visible + $groups;
+    }
+
+    private function servedName(mixed $tool): string
+    {
+        $class = $tool instanceof Tool ? $tool::class : (string)$tool;
+        if (!is_subclass_of($class, Tool::class)) {
+            return '';
+        }
+
+        $name = $tool instanceof Tool ? $tool->name() : (ToolRegistry::resolveName($class) ?? app($class)->name());
+        $this->registry()?->noteServed($name, $class);
+
+        return $name;
     }
 
     private function matchesDenyList(string $serverHandle, string $toolName): bool
@@ -94,13 +165,23 @@ final class SecurityPolicy
         return false;
     }
 
-    public function isWriteToolDenied(string $toolName): bool
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    public function isWriteToolDenied(string $toolName, array $arguments = []): bool
     {
         if ((bool)config('cms.settings.eMCP.security.enable_write_tools', false)) {
             return false;
         }
 
-        return $this->isWriteTool($toolName);
+        return $this->isWriteTool($toolName, $arguments);
+    }
+
+    /** evo.logs and evo.settings: closed until the site opens them, whatever tokens it has already issued. */
+    public function isSystemToolDenied(string $toolName): bool
+    {
+        return in_array(trim($toolName), ['evo.logs', 'evo.settings'], true)
+            && !(bool)config('cms.settings.eMCP.security.enable_system_tools', false);
     }
 
     public function isDestructiveToolDenied(string $toolName): bool
@@ -204,14 +285,16 @@ final class SecurityPolicy
 
     /**
      * eMCP's own evo.write.* tools, plus contributed tools marked WritesSite.
+     *
+     * @param  array<string, mixed>  $arguments
      */
-    public function isWriteTool(string $toolName): bool
+    public function isWriteTool(string $toolName, array $arguments = []): bool
     {
         if (str_starts_with(trim($toolName), 'evo.write.')) {
             return true;
         }
 
-        return $this->registry()?->isWriteTool($toolName) ?? false;
+        return $this->registry()?->isWriteTool($toolName, $arguments) ?? false;
     }
 
     private function registry(): ?ToolRegistry

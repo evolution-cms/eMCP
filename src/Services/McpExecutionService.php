@@ -79,6 +79,10 @@ final class McpExecutionService
         $request->attributes->set('emcp.initiated_by_user_id', $this->resolveInt($meta['initiated_by_user_id'] ?? null));
         $request->attributes->set('emcp.context', trim((string)($meta['context'] ?? 'cli')) ?: 'cli');
 
+        if (is_array($meta['granted_scopes'] ?? null)) {
+            $request->attributes->set(JsonRpcPayload::GRANTED_SCOPES, $meta['granted_scopes']);
+        }
+
         $response = $this->controller->__invoke($request, $serverHandle);
 
         if ($response instanceof StreamedResponse) {

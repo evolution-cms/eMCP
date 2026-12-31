@@ -57,7 +57,7 @@ class TokensPageController
         $connectionName = McpConnectionName::fromEndpoint($endpointUrl);
         $oauth = OAuthBridge::manageable();
 
-        return view('eMCP::manager.tokens', [
+        $page = view('eMCP::manager.tokens', [
             'tokens' => $tokens,
             'scopes' => TokenService::scopeLabels(),
             'defaultScopes' => TokenService::DEFAULT_SCOPES,
@@ -84,6 +84,9 @@ class TokensPageController
             'settingsUrl' => evo()->hasPermission('settings', 'mgr') ? ManagerUrl::page('settings') : '',
             'accessUrl' => evo()->hasPermission('settings', 'mgr') && ($path = OAuthBridge::accessPath()) !== null ? ManagerUrl::to($path) : '',
         ]);
+
+        // It may show a new token or client secret: the browser must not keep it.
+        return new Response($page->render(), 200, ['Cache-Control' => 'no-store, private']);
     }
 
     public function store(Request $request): Response

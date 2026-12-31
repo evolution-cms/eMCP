@@ -24,6 +24,6 @@ The job, in order: installs a clean Evolution CMS on SQLite, adds the Extra and 
 
 The caller must have a valid root `composer.json` declaring the Extra's Composer package name. The workflow tests the calling commit rather than a published Packagist version. It does not require a Claude Code plugin, and it does not install optional API credentials.
 
-`emcp:test` verifies MCP `initialize` and `tools/list` for the selected server, and with `expected_tools` it fails when any named tool is missing (`php artisan emcp:test --server=content --expect-tool=vendor.tool_one`). It does not call the tools: invoking them needs a manager identity and data the Extra must set up, so `tools/call` coverage remains the Extra's own test suite. Without `expected_tools` the workflow does not assert that the Extra contributes any tool.
+`emcp:test` verifies MCP `initialize` and `tools/list` for the selected server, and with `expected_tools` it fails when any named tool is missing (`php artisan emcp:test --server=content --expect-tool=vendor.tool_one`). It does not call the tools: invoking them needs a manager identity and data the Extra must set up, so `tools/call` coverage remains the Extra's own test suite. The list is what the site's administrator sees, so tools behind `RequiresPermission` are in it; the workflow turns the write, destructive and code tools on. Without `expected_tools` the workflow does not assert that the Extra contributes any tool.
 
 Pin the reusable workflow to a release tag or commit SHA for reproducible CI once a stable version is available.

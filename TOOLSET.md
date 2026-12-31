@@ -51,6 +51,10 @@ Absence or incompatible change of this metadata is a breaking change (`MAJOR`).
 - `evo.write.elements.save`
 - `evo.write.cache.clear`
 
+### 4.5 `evo.logs`, `evo.settings`
+- `evo.logs`
+- `evo.settings`
+
 ## 5. Common Tool Call Envelope
 MCP `tools/call` payload:
 
@@ -71,6 +75,7 @@ Arguments:
 - `parent` int optional
 - `published` bool optional
 - `deleted` bool optional
+- `scheduled` bool optional: only documents with a future `pub_date` or `unpub_date`; items also carry `publish_at` and `unpublish_at` (ISO 8601 or null)
 - `template` int optional
 - `hidemenu` bool optional
 - `depth` int optional
@@ -135,7 +140,22 @@ Arguments:
 Element reads use the edit permission for the selected type. List returns names and metadata; get also returns the code field and honors ID before exact name.
 Element saves use the corresponding new or save permission and the server's code-write policy.
 
-Document update requires save_document. An actual change to published, pub_date or unpub_date also requires publish_document. Dates are non-negative integer timestamps; zero clears a date. Rejected publication changes and failures within the edit transaction leave both document fields and TVs unchanged. TV names must belong to the destination template. The result reports requested field and TV names whose stored values changed.
+Document update requires save_document. An actual change to published, pub_date or unpub_date also requires publish_document. Dates are ISO 8601 strings (site timezone unless they carry an offset) or the stored integers that reads return; zero clears a date. As in the manager, a future pub_date unpublishes the document until then, a past one publishes it unless the call sets published, and a past unpub_date unpublishes it. Document create takes the same dates and requires publish_document for them. Rejected publication changes and failures within the edit transaction leave both document fields and TVs unchanged. TV names must belong to the destination template. The result reports requested field and TV names whose stored values changed.
+
+### 6.8 `evo.logs`
+- Listed and callable only while `security.enable_system_tools` is on (default off), for tokens issued earlier too.
+- `type` required: `manager` (manager action log, permission `logs`) or `events` (event log, permission `view_eventlog`). The tool is listed with either permission; the call checks the one of its type.
+- `id`, `user` (ID or exact username), `search`, `from`, `to` (ISO 8601, inclusive), `limit` (default 20, max 100), `offset`; `action` only for `manager`; `level` (`info|warning|error|mail`) only for `events`. A filter of the other type is an error.
+- Entries are newest first. Event `text` is a 300 character excerpt, or up to 20000 characters with `id`; `text_truncated` tells. The body of a sent mail is never returned.
+- `search` compares the text the tool returns, never masked values or mail bodies, in the latest 2000 entries that fit the other filters. A search sets `meta.truncated`: true when older entries were not searched.
+- Credentials are masked on a best-effort basis and site paths are relative. Entries can quote visitors, so clients must treat them as data.
+
+### 6.9 `evo.settings`
+- Requires the `settings` permission, and `security.enable_system_tools` (default off).
+- Without `set` it reads: `item.settings` (name to `value`, `writable`, optional `default` and `truncated`) and, without `names`, `item.system` (Evo, PHP, OPcache, database, time). `names` selects settings and returns their full values.
+- Values are returned for an allowlist, the writable settings and names or patterns in `domain.settings.readable`. Any other setting, and any with a secret name, reads as `value: null`, `readable: false`.
+- With a non-empty `set` (name to value) it writes, and the call needs `security.enable_write_tools` and the write scope. All values are checked first; either all are stored or none. `item.changed` holds the previous and new value of each changed setting.
+- Only settings on the allowlist, plus names or patterns in `domain.settings.writable`, can be written. Settings of the Security tab, code, files, mail, sign-in, manager and addresses, secrets, and settings fixed in a configuration file are refused.
 
 ## 7. Response Contract
 Tool responses SHOULD return:

@@ -441,28 +441,46 @@ foreach ($targets as $target) {
         $callHeaders[] = 'MCP-Session-Id: ' . $sessionId;
     }
 
-    $list = httpPostJson($url, [
-        'jsonrpc' => '2.0',
-        'id' => 'tools-1',
-        'method' => 'tools/list',
-        'params' => (object)[],
-    ], $callHeaders);
+    $actual = [];
+    $cursor = null;
+    // Laravel MCP sends 15 tools per page.
+    for ($page = 0; $page < 50; $page++) {
+        $list = httpPostJson($url, [
+            'jsonrpc' => '2.0',
+            'id' => 'tools-1',
+            'method' => 'tools/list',
+            'params' => $cursor === null ? (object)[] : ['cursor' => $cursor],
+        ], $callHeaders);
 
-    if ($list['status'] !== 200) {
-        fail("{$label} tools/list expected HTTP 200, got {$list['status']}.");
+        if ($list['status'] !== 200) {
+            fail("{$label} tools/list expected HTTP 200, got {$list['status']}.");
+        }
+
+        $listJson = decodeJson($list['body']);
+        $tools = $listJson['result']['tools'] ?? null;
+        if (!is_array($tools)) {
+            fail("{$label} tools/list missing result.tools array.");
+        }
+
+        $actual = array_merge($actual, toolNames($tools));
+        $cursor = $listJson['result']['nextCursor'] ?? null;
+        if ($cursor === null) {
+            break;
+        }
     }
-
-    $listJson = decodeJson($list['body']);
-    $tools = $listJson['result']['tools'] ?? null;
-    if (!is_array($tools)) {
-        fail("{$label} tools/list missing result.tools array.");
+    // Both groups are listed only while the site has them on (off by default).
+    $expected = $canonicalTools;
+    foreach (['EMCP_EXPECT_WRITE_TOOLS' => '/^evo\.write\./', 'EMCP_EXPECT_SYSTEM_TOOLS' => '/^evo\.(logs|settings)$/'] as $flag => $pattern) {
+        if (getenv($flag) === '1') {
+            continue;
+        }
+        $switched = preg_grep($pattern, $canonicalTools);
+        $expected = array_diff($expected, $switched);
+        $unexpected = array_intersect($switched, $actual);
+        if ($unexpected !== []) {
+            fail("{$label} tools/list has switched-off tools: " . implode(', ', $unexpected) . ". Set {$flag}=1 if the site has them on.");
+        }
     }
-
-    $actual = toolNames($tools);
-    // Write tools are listed only while the site has them on: all of them or none.
-    $expected = preg_grep('/^evo\.write\./', $actual) === []
-        ? preg_grep('/^evo\.write\./', $canonicalTools, PREG_GREP_INVERT)
-        : $canonicalTools;
     $missing = array_values(array_diff($expected, $actual));
     if ($missing !== []) {
         fail("{$label} tools/list missing canonical tools: " . implode(', ', $missing));

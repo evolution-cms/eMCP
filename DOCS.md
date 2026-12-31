@@ -175,6 +175,7 @@ return [
     'security' => [
         'allow_servers' => ['*'],
         'deny_tools' => [],
+        'enable_system_tools' => false,
         'enable_write_tools' => false,
         'enable_destructive_tools' => false,
         'enable_code_tools' => false,
@@ -325,6 +326,13 @@ Markers and contracts (all optional, in `EvolutionCMS\eMCP\Contracts`):
 | `ExecutesCode` (extends `WritesSite`) | Stores code the server executes: PHP, an executable file, an `@EVAL` / `@SELECT` / `@INCLUDE` binding, SQL. Also needs `security.enable_code_tools`, `auth.code_scope` (`mcp:code`) and, for the token owner, a permission that already grants backend code in the manager (`save_snippet`, `save_plugin` or `save_module`, as Evo's `BackendCodePermissions` defines it). Hidden from `tools/list` while disabled or not permitted; calls are marked in the audit log (`extra.executes_code`). Mark the whole tool if any of its calls can write code. |
 | `RequiresPermission` | `public static function permission(): string\|array` returns an Evo permission, or a list where any one is enough. Checked for the token owner before the tool runs (`403 permission_denied`), on every transport; the tool is hidden from `tools/list` for users without it. Role 1 always passes. No manager identity (`auth.mode = none`, CLI, an async worker) means no access. |
 | `HasDefinitionRevision` | `public function definitionRevision(): string` returns a value that changes with the tool's definition, so connected clients are notified (10.4). |
+
+The markers mean the same on a server of your own (a class in `mcp.servers`), over HTTP and stdio.
+A tool added in the constructor or `boot()` is under the same switches, permissions and scopes as one
+listed in `$tools`. A write, destructive or code tool
+inside a `ToolSearch` group is listed directly, because calls made through the group carry no scope
+check of their own. The local `mcp:start` transport has no manager, so tools with
+`RequiresPermission` or `ExecutesCode` are not served there.
 
 `tools/list` also gets `readOnlyHint` / `destructiveHint` annotations from these markers (hints a
 tool sets itself are kept). They are hints for the client, not protection:

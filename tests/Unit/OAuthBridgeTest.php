@@ -208,6 +208,18 @@ namespace EvolutionCMS\eMCP\Services {
     }
 }
 
+namespace Illuminate\Support\Facades {
+    final class Log
+    {
+        public static array $warnings = [];
+
+        public static function warning(string $message): void
+        {
+            self::$warnings[] = $message;
+        }
+    }
+}
+
 namespace {
     use EvolutionCMS\eMCP\Middleware\EnsureApiPat;
     use EvolutionCMS\eMCP\Middleware\EnsureMcpScopes;
@@ -362,6 +374,17 @@ namespace {
     $view = (string)file_get_contents(__DIR__ . '/../../views/manager/tokens.blade.php');
     assertSame(false, str_contains($view, 'mcp:'), 'The tokens page must not keep its own scope list');
 
+    // A prefix OAuth cannot name must not stop the site from booting; an empty one is the root.
+    $config['cms.settings.eMCP.route.api_prefix'] = 'v1.0/mcp';
+    OAuthBridge::register(new ServerRegistry());
+    assertSame(1, count(\Illuminate\Support\Facades\Log::$warnings), 'It is logged');
+    assertSame([], OAuthBridge::chatAddresses(42), 'and no OAuth address is offered');
+    $config['cms.settings.eMCP.route.api_prefix'] = '';
+    OAuthBridge::register(new ServerRegistry());
+    assertSame(true, isset($registry->resources['/content']), 'An empty prefix puts the server at the root');
+    unset($config['cms.settings.eMCP.route.api_prefix'], $registry->resources['/content'], $registry->resources['/mcp/content']);
+    OAuthBridge::register(new ServerRegistry());
+
     // 401: every scope of the resource.
     foreach (['', 'eoas_unknown'] as $token) {
         $response = call('tools/list', '', token: $token);
@@ -393,6 +416,7 @@ namespace {
     $identity->refusal = null;
 
     // 403: granted scopes plus the missing ones, each once.
+    $config['cms.settings.eMCP.security.enable_write_tools'] = true;
     $response = call('tools/call', 'mcp:read', ['name' => 'evo.write.content.update']);
     assertSame(403, $response->status, 'A write tool needs the write scope');
     assertSame(['mcp:read', 'mcp:call', 'mcp:write'], challengeScopes($response), 'A 403 names granted and missing scopes');
@@ -402,10 +426,18 @@ namespace {
     assertSame(403, call('tools/call', 'mcp:read')->status, 'require_scopes = false does not lift OAuth scopes');
     unset($config['cms.settings.eMCP.auth.require_scopes']);
 
+    // A tool the site has off: no scope would help, so none is asked for.
+    $config['cms.settings.eMCP.security.enable_write_tools'] = false;
+    $response = call('tools/call', 'mcp:read', ['name' => 'evo.write.content.update']);
+    assertSame('tool_denied', $response->body['error']['code'] ?? null, 'The answer is the site policy');
+    assertSame(null, challengeScopes($response), 'and not a challenge');
+    unset($config['cms.settings.eMCP.security.enable_write_tools']);
+
     // Extras check more scopes than the middleware does, and answer the same way.
     assertSame(['mcp:read', 'mcp:admin'], challengeScopes(call('admin/extras/list', 'mcp:read')), 'Extras need the admin scope');
     $response = call('admin/extras/uninstall', 'mcp:admin mcp:write');
     assertSame('scope_denied', $response->body['error']['code'], 'Uninstall needs the destructive scope');
+    assertSame('mcp:admin', $lastRequest->attributes->get('emcp.required_scope'), 'ExtrasAdmin says so, behind the rate limit and with an audit entry');
     assertSame(['mcp:admin', 'mcp:write', 'mcp:read', 'mcp:call', 'mcp:destructive'], challengeScopes($response), 'An Extras 403 names granted and missing scopes');
     $response = call('admin/extras/uninstall', 'mcp:read');
     $asked = challengeScopes($response);

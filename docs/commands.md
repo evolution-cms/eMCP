@@ -30,6 +30,12 @@ toolset is package-owned and the registry will reject that external server.
 canonical eMCP `ContentServer`, it also verifies the required Evolution toolset.
 Add `--expect-tool=<name>` (repeatable) to fail when a tool an Extra contributes
 is missing; [EXTRA_CI.md](../EXTRA_CI.md) wires this into a reusable workflow.
+The checks run as the first active administrator, so tools of the canonical server
+that declare `RequiresPermission` are listed too; `--user=<username>` runs them as
+another manager, who needs the `emcp` permission as over the API. Tools whose switch
+is off (write, destructive, code) stay hidden from everyone. Without an active
+administrator the checks run without a manager and say so. The same
+rules apply to marked tools of third-party servers.
 Use `php artisan emcp:list-servers` to see both accepted servers and concrete
 reasons why configured entries were rejected.
 

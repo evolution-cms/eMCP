@@ -28,7 +28,8 @@ final readonly class ContentSearchArgs
         public ?array $tagsData,
         public ?string $orderBy,
         public ?string $orderDir,
-        public ?string $orderByDate
+        public ?string $orderByDate,
+        public bool $scheduled = false
     ) {
     }
 }

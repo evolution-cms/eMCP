@@ -93,6 +93,24 @@ EMCP_DISPATCH_CHECK=1 \
 composer run test:integration:runtime
 ```
 
+Add `EMCP_EXPECT_WRITE_TOOLS=1` if the site has write tools on; without it the check
+fails when `tools/list` contains `evo.write.*`.
+`EMCP_EXPECT_SYSTEM_TOOLS=1` does the same for `evo.logs` and `evo.settings`.
+
+Two checks change a site and need a disposable SQLite install with write tools and
+**Allow reading logs and settings** on: `test:integration:toolset-v2` (tool results) and
+`test:integration:server-policy` (switches, permissions and scopes, with a fixture server of
+another package). CI skips them; run both on a fresh database:
+
+```bash
+EMCP_LOCAL_MUTATION_TEST=1 \
+EMCP_LOCAL_MCP_URL="http://127.0.0.1/mcp/content" \
+EMCP_LOCAL_SQLITE="<core>/database/evolution.sqlite" \
+EMCP_LOCAL_CORE="<core>" \
+EMCP_LOCAL_ADMIN_TOKEN="<token of an administrator>" \
+composer run test:integration:server-policy
+```
+
 CI release note:
 - `.github/workflows/ci.yml` runs `demo-runtime-proof`, `runtime-integration`, and `migration-matrix` (`sqlite/mysql/pgsql`) on `release/*` pushes.
 - Configure branch protection to make these jobs required for RC/release merges.

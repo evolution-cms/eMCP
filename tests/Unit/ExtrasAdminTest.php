@@ -145,6 +145,7 @@ namespace {
     require_once __DIR__ . '/../../src/Support/TransportError.php';
     require_once __DIR__ . '/../../src/Services/ScopePolicy.php';
     require_once __DIR__ . '/../../src/Services/SecurityPolicy.php';
+    require_once __DIR__ . '/../../src/Support/SecretText.php';
     require_once __DIR__ . '/../../src/Services/ExtrasAdmin.php';
 
     $config = [];

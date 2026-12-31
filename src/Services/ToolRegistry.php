@@ -9,6 +9,7 @@ use EvolutionCMS\eMCP\Contracts\ExecutesCode;
 use EvolutionCMS\eMCP\Contracts\RequiresPermission;
 use EvolutionCMS\eMCP\Contracts\ToolProvider;
 use EvolutionCMS\eMCP\Contracts\WritesSite;
+use EvolutionCMS\eMCP\Servers\ContentServer;
 use EvolutionCMS\eMCP\Support\BackendCode;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -40,6 +41,8 @@ final class ToolRegistry
         'evo.write.content.create' => false,
         'evo.write.content.publish' => false,
         'evo.write.cache.clear' => false,
+        // Only a call with `set` writes, but annotations describe the tool, not a call.
+        'evo.settings' => true,
     ];
 
     /** @var array<string, array<int, class-string>> handle => classes from providers, in order */
@@ -49,6 +52,9 @@ final class ToolRegistry
      * @var array{names: array<string, class-string>, tools: array<string, array<int, class-string>>}|null
      */
     private ?array $index = null;
+
+    /** @var array<string, class-string> tools seen on a running server, for the policy layer only */
+    private array $served = [];
 
     /** @var array<class-string, string> class => reason */
     private array $rejected = [];
@@ -96,13 +102,20 @@ final class ToolRegistry
 
     /**
      * True when the tool is known to change the site: eMCP's own evo.write.* tools, or a
-     * contributed tool implementing WritesSite.
+     * contributed tool implementing WritesSite. evo.settings writes only when the call passes `set`.
+     *
+     * @param  array<string, mixed>  $arguments
      */
-    public function isWriteTool(string $toolName): bool
+    public function isWriteTool(string $toolName, array $arguments = []): bool
     {
         $toolName = trim($toolName);
         if (str_starts_with($toolName, 'evo.write.')) {
             return true;
+        }
+        if ($toolName === 'evo.settings') {
+            if (!in_array($arguments['set'] ?? null, [null, []], true)) {
+                return true;
+            }
         }
 
         $class = $this->classFor($toolName);
@@ -222,7 +235,38 @@ final class ToolRegistry
      */
     public function classFor(string $toolName): ?string
     {
-        return $this->index()['names'][$toolName] ?? null;
+        return $this->served[$toolName] ?? $this->index()['names'][$toolName] ?? self::builtin($toolName);
+    }
+
+    /**
+     * eMCP's own tool of that name, so its RequiresPermission counts before a server is built.
+     *
+     * @return class-string|null
+     */
+    private static function builtin(string $toolName): ?string
+    {
+        static $names = null;
+        if (!str_starts_with($toolName, 'evo.') || !class_exists(ContentServer::class)) {
+            return null;
+        }
+        if ($names === null) {
+            $names = [];
+            foreach ((new ReflectionClass(ContentServer::class))->getDefaultProperties()['tools'] as $class) {
+                $names[(string)self::resolveName($class)] = $class;
+            }
+        }
+
+        return $names[$toolName] ?? null;
+    }
+
+    /**
+     * Let the policy layer see a tool a server built at runtime, which no config or class tells.
+     *
+     * @param  class-string  $class
+     */
+    public function noteServed(string $toolName, string $class): void
+    {
+        $this->served[$toolName] = $class;
     }
 
     /**
@@ -276,7 +320,8 @@ final class ToolRegistry
             return $this->index;
         }
 
-        $names = [];
+        // Tools of other packages' own servers: known to the policy layer, not contributed anywhere.
+        $names = $this->declaredTools();
         $tools = [];
         $configured = $this->configuredTools();
         $handles = array_unique(array_merge(array_keys($this->tools), array_keys($configured)));
@@ -327,6 +372,36 @@ final class ToolRegistry
         }
 
         return $name;
+    }
+
+    /**
+     * Tools listed in `$tools` of the enabled servers of other packages, ToolSearch groups included.
+     *
+     * @return array<string, class-string>
+     */
+    private function declaredTools(): array
+    {
+        $declared = [];
+        foreach ((array)config('mcp.servers', []) as $server) {
+            $class = is_array($server) && !empty($server['enabled']) ? ltrim((string)($server['class'] ?? ''), '\\') : '';
+            if ($class === '' || str_starts_with($class, 'EvolutionCMS\\eMCP\\') || !class_exists($class)) {
+                continue;
+            }
+
+            $tools = (array)((new ReflectionClass($class))->getDefaultProperties()['tools'] ?? []);
+            array_walk_recursive($tools, static function (mixed $tool) use (&$declared): void {
+                if (!is_string($tool) || !class_exists($tool) || !is_subclass_of($tool, Tool::class)) {
+                    return;
+                }
+                $name = self::resolveName($tool);
+                // ServerRegistry refuses a second server with the same name: the first one is served.
+                if ($name !== null && !str_starts_with($name, 'evo.')) {
+                    $declared[$name] ??= $tool;
+                }
+            });
+        }
+
+        return $declared;
     }
 
     /**

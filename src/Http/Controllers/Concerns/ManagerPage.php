@@ -25,10 +25,11 @@ trait ManagerPage
      * reliably shared across a redirect, the PHP session always is. A message is kept for the manager
      * who caused it, as a login keeps the session, so another manager signing in
      * in the same browser must not see a token or client secret that was not shown yet.
+     * Neither must anyone after ten minutes: the page that shows it opens at once.
      */
     private function flash(string $key, string $value): void
     {
-        $_SESSION[static::FLASH_KEY][$key] = ['user' => $this->flashOwner(), 'value' => $value];
+        $_SESSION[static::FLASH_KEY][$key] = ['user' => $this->flashOwner(), 'value' => $value, 'until' => time() + 600];
     }
 
     private function pullFlash(string $key): string
@@ -36,7 +37,9 @@ trait ManagerPage
         $entry = $_SESSION[static::FLASH_KEY][$key] ?? null;
         unset($_SESSION[static::FLASH_KEY][$key]);
 
-        return is_array($entry) && ($entry['user'] ?? null) === $this->flashOwner() ? (string)($entry['value'] ?? '') : '';
+        return is_array($entry) && ($entry['user'] ?? null) === $this->flashOwner() && (int)($entry['until'] ?? 0) >= time()
+            ? (string)($entry['value'] ?? '')
+            : '';
     }
 
     private function flashOwner(): int

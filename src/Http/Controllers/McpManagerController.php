@@ -6,8 +6,10 @@ namespace EvolutionCMS\eMCP\Http\Controllers;
 
 use EvolutionCMS\eMCP\Support\ToolContract;
 
+use EvolutionCMS\eMCP\Middleware\EnsureMcpScopes;
 use EvolutionCMS\eMCP\Services\AuditLogger;
 use EvolutionCMS\eMCP\Services\ExtrasAdmin;
+use EvolutionCMS\eMCP\Services\ScopePolicy;
 use EvolutionCMS\eMCP\Services\SecurityPolicy;
 use EvolutionCMS\eMCP\Services\ServerRegistry;
 use EvolutionCMS\eMCP\Services\ToolListNotifications;
@@ -106,7 +108,10 @@ class McpManagerController
                 return $this->finalizeResponse($request, $response, $server, $auditMethod, $startedAt);
             }
 
-            [$response, $mcpServer] = $this->runServer($request, $serverClass);
+            [$response, $mcpServer] = $this->runServer($request, $serverClass, $server);
+            if ($mcpServer === null) {
+                return $this->finalizeResponse($request, $response, $server, $auditMethod, $startedAt);
+            }
         } catch (\Throwable $e) {
             $this->logInternalError($request, $server, $auditMethod, $e);
 
@@ -179,14 +184,20 @@ class McpManagerController
         }
     }
 
-    /** @return array{Response, Server} */
-    private function runServer(Request $request, string $serverClass): array
+    /** @return array{Response, Server|null} no server when the call was refused */
+    private function runServer(Request $request, string $serverClass, string $handle): array
     {
         // laravel/mcp 1.x is stateless: no session ID, every request stands alone.
         $transport = new HttpTransport($request);
 
         $server = app()->make($serverClass, ['transport' => $transport]);
         $server->start();
+        // After start(): boot() may add tools.
+        $this->securityPolicy->restrictServer($server, $handle);
+        $refusal = $this->refuseServedTool($request, $handle);
+        if ($refusal !== null) {
+            return [$refusal, null];
+        }
         $response = $transport->run();
 
         // laravel/mcp 0.x issued this on initialize; clients send it back, and eMCP keys the per-client
@@ -196,6 +207,29 @@ class McpManagerController
         }
 
         return [$response, $server];
+    }
+
+    /** The policy again, now that the class behind the tool name is known: boot() may have added it. */
+    private function refuseServedTool(Request $request, string $handle): ?Response
+    {
+        $toolName = $this->securityPolicy->resolveToolName((array)JsonRpcPayload::of($request));
+        if ($toolName === null) {
+            return null;
+        }
+
+        $arguments = JsonRpcPayload::toolArguments($request);
+        if ($this->securityPolicy->isToolDenied($handle, $toolName, $arguments)) {
+            return TransportError::response($request, 403, 'tool_denied', 'Tool denied by policy');
+        }
+        if (!$this->securityPolicy->isToolPermitted($toolName, $arguments)) {
+            return TransportError::response($request, 403, 'permission_denied', 'Permission denied');
+        }
+        if ($request->attributes->get(JsonRpcPayload::GRANTED_SCOPES) === null) {
+            return null;
+        }
+        $missing = (new ScopePolicy())->missingToolScopes($request, $toolName, $arguments);
+
+        return $missing === [] ? null : EnsureMcpScopes::denied($request, $missing);
     }
 
     private function isInitializeRequest(Request $request): bool

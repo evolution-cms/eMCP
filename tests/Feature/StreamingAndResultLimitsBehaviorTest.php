@@ -246,6 +246,10 @@ namespace EvolutionCMS\eMCP\Services {
         {
             return false;
         }
+
+        public function restrictServer(object $server, string $serverHandle): void
+        {
+        }
     }
 
     class AuditLogger

@@ -57,6 +57,12 @@ final class ManagerIdentity
             return 'user_blocked_temporarily';
         }
 
+        // The account's end date, as Core::checkAccess() reads it; 0 means none.
+        $blockedAfter = (int)$attributes->blockedafter;
+        if ($blockedAfter > 0 && $blockedAfter < time()) {
+            return 'user_access_expired';
+        }
+
         if ((int)$attributes->role < 1) {
             return 'user_has_no_role';
         }

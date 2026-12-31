@@ -143,6 +143,31 @@ namespace Fixtures {
     {
     }
 
+    #[Name('own.save')]
+    final class OwnSaveTool extends Tool implements WritesSite
+    {
+    }
+
+    #[Name('own.group.delete')]
+    final class OwnGroupedTool extends Tool implements DestructiveSite
+    {
+    }
+
+    #[Name('own.disabled')]
+    final class OwnDisabledTool extends Tool implements WritesSite
+    {
+    }
+
+    final class OwnServer
+    {
+        protected array $tools = [OwnSaveTool::class, 'group' => [OwnGroupedTool::class], 'Missing\\Tool'];
+    }
+
+    final class DisabledServer
+    {
+        protected array $tools = [OwnDisabledTool::class];
+    }
+
     #[Name('shop.files.write')]
     final class FileWriteTool extends Tool implements \EvolutionCMS\eMCP\Contracts\ExecutesCode
     {
@@ -500,6 +525,17 @@ namespace {
     assertTrue($scopes->resolveToolScopes('evo.write.elements.save', $chunk) === ['mcp:write'], 'chunk needs only the write scope');
     assertTrue($scopes->resolveToolScopes('evo.write.elements.save', $snippet) === ['mcp:write', 'mcp:code'], 'snippet needs the code scope');
     assertTrue($scopes->resolveToolScopes('shop.files.write') === ['mcp:write', 'mcp:code'], 'code tools need the code scope');
+
+    // --- Servers of other packages: the policy layer knows their tools, nothing else changes --------
+
+    $config['mcp.servers'] = [
+        ['handle' => 'own', 'enabled' => true, 'class' => \Fixtures\OwnServer::class],
+        ['handle' => 'off', 'enabled' => false, 'class' => \Fixtures\DisabledServer::class],
+    ];
+    $own = new ToolRegistry();
+    assertTrue($own->isWriteTool('own.save') && $own->isDestructiveTool('own.group.delete'), 'tools of a server and of its groups are known');
+    assertTrue($own->classFor('own.disabled') === null, 'a disabled server declares nothing');
+    assertTrue($own->toolsFor('own') === [] && $own->rejected() === [], 'declared tools are not contributed ones');
 
     // --- JsonRpcPayload: one decode shared by the middleware ---------------------------------------
 

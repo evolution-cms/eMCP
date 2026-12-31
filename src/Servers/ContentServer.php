@@ -13,6 +13,8 @@ use EvolutionCMS\eMCP\Tools\Elements\ElementsGetTool;
 use EvolutionCMS\eMCP\Tools\Elements\ElementsListTool;
 use EvolutionCMS\eMCP\Tools\ModelCatalog\ModelGetTool;
 use EvolutionCMS\eMCP\Tools\ModelCatalog\ModelListTool;
+use EvolutionCMS\eMCP\Tools\System\LogsTool;
+use EvolutionCMS\eMCP\Tools\System\SettingsTool;
 use EvolutionCMS\eMCP\Tools\Write\CacheClearTool;
 use EvolutionCMS\eMCP\Tools\Write\ContentCreateTool;
 use EvolutionCMS\eMCP\Tools\Write\ContentPublishTool;
@@ -28,7 +30,7 @@ use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('eMCP Content Server')]
 #[Version('2.0.0')]
-#[Instructions('Evolution CMS content and elements. Every call runs as the token owner with their manager permissions; evo.write.* tools change the site and need the mcp:write scope.')]
+#[Instructions('Evolution CMS content, elements, logs and settings. Every call runs as the token owner with their manager permissions; evo.write.* tools and evo.settings with set change the site and need the mcp:write scope.')]
 /** Expose the current Evo toolset together with extra tools registered on the content server. */
 class ContentServer extends Server
 {
@@ -49,6 +51,10 @@ class ContentServer extends Server
         ContentPublishTool::class,
         ElementsSaveTool::class,
         CacheClearTool::class,
+        // Listed only for managers with the permission of the matching manager page.
+        LogsTool::class,
+        // Reads without `set`; a call with `set` is a write call (ToolRegistry::isWriteTool()).
+        SettingsTool::class,
     ];
 
     /** Handle under which extras contribute tools (ToolProvider::server()). */

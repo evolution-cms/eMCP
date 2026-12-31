@@ -13,6 +13,10 @@ namespace EvolutionCMS\eOpenAuthServer {
 
     final class ResourceRegistry
     {
+        public function find(string $path): ?array
+        {
+            return in_array($path, $GLOBALS['otherResources'] ?? [], true) ? ['name' => 'Another package'] : null;
+        }
     }
 
     final class Issuer
@@ -124,12 +128,14 @@ namespace EvolutionCMS\eOpenAuthServer {
 
 namespace {
     use EvolutionCMS\eMCP\Services\OAuthBridge;
+    use EvolutionCMS\eMCP\Services\TokenService;
     use EvolutionCMS\eOpenAuthServer\Connections;
     use EvolutionCMS\eOpenAuthServer\Issuer;
     use EvolutionCMS\eOpenAuthServer\ManualClients;
     use EvolutionCMS\eOpenAuthServer\ResourceRegistry;
     use EvolutionCMS\eOpenAuthServer\AppCatalog;
 
+    require_once __DIR__ . '/../../src/Services/TokenService.php';
     require_once __DIR__ . '/../../src/Services/OAuthBridge.php';
 
     $config = [];
@@ -161,7 +167,7 @@ namespace {
 
     function connection(string $family, int $user, string $resource): array
     {
-        return ['family' => $family, 'user' => $user, 'ended' => false, 'resource' => $resource, 'app_name' => 'App', 'host' => 'h'];
+        return ['family' => $family, 'user' => $user, 'ended' => false, 'resource' => $resource, 'scopes' => ['mcp:destructive', 'retired'], 'app_name' => 'App', 'host' => 'h'];
     }
 
     $mine = str_repeat('a', 64);
@@ -187,6 +193,7 @@ namespace {
         Connections::class => new Connections(),
         ManualClients::class => new ManualClients(),
         AppCatalog::class => new AppCatalog(),
+        TokenService::class => new TokenService(),
     ];
     check(true, OAuthBridge::manageable(), 'OAuth with the management API is manageable');
     $services[Issuer::class]->origin = null;
@@ -203,6 +210,11 @@ namespace {
     unset($config['cms.settings.eMCP.auth.oauth.enabled']);
 
     check([$mine], array_column(OAuthBridge::connections(1), 'family'), 'Only own MCP connections are listed');
+    check(['mcp:destructive', 'mcp:write', 'mcp:read', 'mcp:call'], OAuthBridge::connections(1)[0]['scopes'], 'With everything their scopes allow');
+    $otherResources = ['/mcp/content'];
+    check([], OAuthBridge::connections(1), 'A resource another package registered under the same prefix is not MCP');
+    check(false, OAuthBridge::disconnect(1, $mine), 'and cannot be ended here');
+    $otherResources = [];
 
     check(false, OAuthBridge::disconnect(1, $other), 'Another manager connection cannot be ended');
     check(false, OAuthBridge::disconnect(1, $foreign), 'A connection to another resource cannot be ended here');

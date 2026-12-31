@@ -12,7 +12,9 @@ use Laravel\Mcp\Console\Commands\MakeServerCommand;
 use Laravel\Mcp\Console\Commands\MakeToolCommand;
 use Laravel\Mcp\Console\Commands\StartCommand;
 use Laravel\Mcp\Request;
+use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Registrar;
+use EvolutionCMS\eMCP\Services\SecurityPolicy;
 use EvolutionCMS\eMCP\Services\ServerRegistry;
 
 class McpServiceProvider extends ServiceProvider
@@ -43,6 +45,18 @@ class McpServiceProvider extends ServiceProvider
         // Gate A: local transport from config + manager web routes from eMCP mgrRoutes.php.
         // Public API web routes are introduced by sApi integration in Gate B+.
         $registry->registerLocalServers();
+
+        // StartCommand builds a local server itself, without the HTTP policy layer.
+        if ($this->app->runningInConsole()) {
+            foreach ($registry->allEnabled() as $handle => $server) {
+                if (($server['transport'] ?? 'web') === 'local') {
+                    $this->app->afterResolving(
+                        (string)$server['class'],
+                        fn(Server $instance) => $this->app->make(SecurityPolicy::class)->restrictServer($instance, (string)$handle)
+                    );
+                }
+            }
+        }
     }
 
     protected function registerContainerCallbacks(): void

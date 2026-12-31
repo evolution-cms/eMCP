@@ -77,6 +77,10 @@ check('', $page->take('client_secret'), 'Another manager signing in to the same 
 $loginId = 5;
 check('', $page->take('client_secret'), 'It is discarded, not kept for later');
 
+$page->put('client_secret', 's3cret');
+$_SESSION['emcp_test_flash']['client_secret']['until'] = time() - 1;
+check('', $page->take('client_secret'), 'A secret nobody came for is not shown later');
+
 $_SESSION['emcp_test_flash']['message'] = 'stored by an older version';
 check('', $page->take('message'), 'A message without an owner is not shown');
 

@@ -14,12 +14,14 @@
         "evo.write.content.create",
         "evo.write.content.publish",
         "evo.write.elements.save",
-        "evo.write.cache.clear"
+        "evo.write.cache.clear",
+        "evo.logs",
+        "evo.settings"
     ],
     "spec_version": "2.0-contract",
     "runtime_status": "Gate C baseline validated in demo runtime; RC-1 hardening pending",
     "spec_public_contract_hash": "752772e83d65c41fe55bd6ddef3359a8ab04f0e3efe67d4901e79870d1967e7b",
     "model_allowlists_hash": "4aed463f34f34da8231a6499bd58bcc11755d0bdb9bb69f86d9610b51e92b42d",
-    "golden_fixtures_hash": "f00e4c054f00221cb2087bfaf9aafa32481b6c0d576672fde8556506d1536aea",
-    "updated_at": "2026-11-18T07:39:01+00:00"
+    "golden_fixtures_hash": "688993f9cc0261a2d2490151fa4cf0931b2df2a73a3e3f2f89be070bd6d0bcaf",
+    "updated_at": "2026-12-30T03:18:08+00:00"
 }

@@ -8,7 +8,9 @@ use EvolutionCMS\eMCP\Support\ToolContract;
 
 use EvolutionCMS\eMCP\Http\Controllers\McpManagerController;
 use EvolutionCMS\eMCP\Servers\ContentServer;
+use EvolutionCMS\eMCP\Services\ManagerIdentity;
 use EvolutionCMS\eMCP\Services\ServerRegistry;
+use EvolutionCMS\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -24,22 +26,97 @@ class eMcpTestCommand extends Command
 {
     protected $signature = 'emcp:test
         {--server= : Test a specific server handle}
-        {--expect-tool=* : Tool name that must be listed by tools/list (repeatable)}';
+        {--expect-tool=* : Tool name that must be listed by tools/list (repeatable)}
+        {--user= : Manager username to list tools as (default: the first active administrator)}';
 
     protected $description = 'Run Gate A smoke checks for initialize/tools:list contract.';
 
     /** Guards against a server that never stops returning nextCursor. */
     private const MAX_TOOL_PAGES = 100;
 
+    /** The manager the checks run as, for the audit log. */
+    private ?int $actorUserId = null;
+
     /**
      * Execute initialize and tools/list against the selected server handle.
      *
      * Registry rejection reasons are rendered when configuration prevents the
-     * requested server from being tested.
+     * requested server from being tested. The checks run as a manager: without one,
+     * tools/list leaves out every tool that declares RequiresPermission.
      */
-    public function handle(ServerRegistry $registry): int
+    public function handle(ServerRegistry $registry, ManagerIdentity $identity): int
     {
         $this->line('Running eMCP Gate A smoke checks...');
+
+        $username = null;
+        if ($this->input->hasParameterOption('--user')) {
+            $username = trim((string)$this->option('user'));
+            if ($username === '') {
+                $this->error('--user needs a manager username.');
+                return self::FAILURE;
+            }
+        }
+
+        try {
+            $user = $this->actingUser($identity, $username);
+        } catch (\Throwable $e) {
+            $this->warn('The managers cannot be read: ' . $e->getMessage());
+            $user = null;
+        }
+
+        if ($user === null) {
+            if ($username !== null) {
+                $this->error("User [{$username}] not found or not an active manager.");
+                return self::FAILURE;
+            }
+
+            $this->warn('No active administrator found: tools that require a permission are not listed.');
+            return $this->runChecks($registry);
+        }
+
+        $this->line("Listing tools as: {$user->username}");
+
+        return $identity->runAs($user, function () use ($registry, $user, $username): int {
+            // The API refuses a manager without this permission before any tool is listed.
+            $permission = (string)config('cms.settings.eMCP.acl.permission', 'emcp');
+            if (!evo()->hasPermission($permission, 'mgr')) {
+                $message = "User [{$user->username}] may not use MCP: the [{$permission}] permission is missing.";
+                if ($username !== null) {
+                    $this->error($message);
+                    return self::FAILURE;
+                }
+                $this->warn($message);
+            }
+
+            $this->actorUserId = (int)$user->getKey();
+
+            return $this->runChecks($registry);
+        });
+    }
+
+    /**
+     * The named manager, or the first administrator, who may act now; null when there is none.
+     */
+    private function actingUser(ManagerIdentity $identity, ?string $username): ?User
+    {
+        $query = User::query()->with('attributes');
+        if ($username !== null) {
+            $query->where('username', $username);
+        } else {
+            $query->whereHas('attributes', static fn($attributes) => $attributes->where('role', 1));
+        }
+
+        foreach ($query->lazyById(50) as $user) {
+            if ($identity->refusalReason($user) === null) {
+                return $user;
+            }
+        }
+
+        return null;
+    }
+
+    private function runChecks(ServerRegistry $registry): int
+    {
 
         $servers = $registry->allEnabled();
         if ($servers === []) {
@@ -315,6 +392,8 @@ class eMcpTestCommand extends Command
         if ($sessionId !== '') {
             $request->headers->set('MCP-Session-Id', $sessionId);
         }
+        $request->attributes->set('emcp.actor_user_id', $this->actorUserId);
+        $request->attributes->set('emcp.context', 'cli');
 
         try {
             /** @var McpManagerController $controller */

@@ -200,6 +200,7 @@ namespace {
     require_once __DIR__ . '/../../src/Support/TransportError.php';
     require_once __DIR__ . '/../../src/Support/JsonRpcPayload.php';
     require_once __DIR__ . '/../../src/Services/ScopePolicy.php';
+    require_once __DIR__ . '/../../src/Services/SecurityPolicy.php';
     require_once __DIR__ . '/../../src/Middleware/EnsureMcpPermission.php';
     require_once __DIR__ . '/../../src/Middleware/EnsureMcpScopes.php';
     require_once __DIR__ . '/../../src/Support/CallPermissions.php';

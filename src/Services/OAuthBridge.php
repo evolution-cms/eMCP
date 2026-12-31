@@ -18,6 +18,7 @@ use EvolutionCMS\eOpenAuthServer\Issuer;
 use EvolutionCMS\eOpenAuthServer\ResourceRegistry;
 use EvolutionCMS\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 final class OAuthBridge
 {
@@ -41,9 +42,15 @@ final class OAuthBridge
         foreach ($servers->allEnabled() as $server) {
             if ($server['transport'] === 'web' && preg_match('~^[A-Za-z0-9_-]+$~D', $server['handle'])) {
                 $handle = $server['handle'];
+                try {
+                    $registry->register(self::path($handle), 'Evolution CMS MCP · ' . $handle, $scopes, TokenService::DEFAULT_SCOPES,
+                        static fn(int $userId): array => self::mayUse($userId, $handle) ? array_keys($scopes) : []);
+                } catch (\LogicException $e) {
+                    // E.g. an api_prefix with a dot. This runs while the site boots: tokens keep working, OAuth is not offered.
+                    Log::warning('eMCP: no OAuth sign-in for [' . self::path($handle) . ']: ' . $e->getMessage());
+                    continue;
+                }
                 self::$registered[self::path($handle)] = $handle;
-                $registry->register(self::path($handle), 'Evolution CMS MCP · ' . $handle, $scopes, TokenService::DEFAULT_SCOPES,
-                    static fn(int $userId): array => self::mayUse($userId, $handle) ? array_keys($scopes) : []);
             }
         }
     }
@@ -182,15 +189,26 @@ final class OAuthBridge
             return [];
         }
         try {
-            $prefix = app(Issuer::class)->origin() . self::path('');
+            $origin = (string)app(Issuer::class)->origin();
+            $prefix = $origin . self::path('');
             $items = app(Connections::class)->forUser($userId);
         } catch (\Throwable) {
             return null;
         }
 
-        return array_values(array_filter($items, static fn($item): bool => is_array($item) && is_string($item['family'] ?? null)
+        // A server that is off now still counts, its connection would work again; a resource of another package does not.
+        $items = array_filter($items, static fn($item): bool => is_array($item) && is_string($item['family'] ?? null)
             && is_string($item['resource'] ?? null)
-            && preg_match('~^' . preg_quote($prefix, '~') . '[A-Za-z0-9_-]+$~D', $item['resource']) === 1));
+            && preg_match('~^' . preg_quote($prefix, '~') . '[A-Za-z0-9_-]+$~D', $item['resource']) === 1
+            && (isset(self::$registered[$path = substr($item['resource'], strlen($origin))])
+                || app(ResourceRegistry::class)->find($path) === null));
+
+        // What the connection may do: a granted scope brings the ones it includes.
+        return array_values(array_map(static function (array $item): array {
+            $known = array_intersect((array)($item['scopes'] ?? []), TokenService::KNOWN_SCOPES);
+
+            return ['scopes' => app(TokenService::class)->normalizeScopes($known)] + $item;
+        }, $items));
     }
 
     /** Ends one of the manager's own MCP connections. False for anything else, including other resources. */
@@ -313,6 +331,11 @@ final class OAuthBridge
 
     private static function enabled(): bool
     {
+        // OAuth metadata lives at the root of the host, which a site in a subfolder does not serve.
+        if (defined('EVO_BASE_URL') && trim((string)EVO_BASE_URL, '/') !== '') {
+            return false;
+        }
+
         return config('cms.settings.eMCP.enable', true) && config('cms.settings.eMCP.mode.api', true)
             && strtolower(trim((string)config('cms.settings.eMCP.auth.mode', 'pat'))) === 'pat'
             && config('cms.settings.eMCP.auth.oauth.enabled', true)
@@ -339,6 +362,8 @@ final class OAuthBridge
 
     private static function path(string $handle): string
     {
-        return '/' . trim((string)config('cms.settings.eMCP.route.api_prefix', 'mcp'), '/') . '/' . $handle;
+        $prefix = trim((string)config('cms.settings.eMCP.route.api_prefix', 'mcp'), '/');
+
+        return ($prefix === '' ? '/' : '/' . $prefix . '/') . $handle;
     }
 }

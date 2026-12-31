@@ -18,6 +18,7 @@ final class SettingsCatalog
         'mode.internal' => 'mode_internal',
         'mode.api' => 'mode_api',
         'auth.require_scopes' => 'require_scopes',
+        'security.enable_system_tools' => 'enable_system_tools',
         'security.enable_write_tools' => 'enable_write_tools',
         'security.enable_destructive_tools' => 'enable_destructive_tools',
         'security.enable_code_tools' => 'enable_code_tools',

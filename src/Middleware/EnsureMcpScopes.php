@@ -8,6 +8,7 @@ use Closure;
 use EvolutionCMS\eMCP\Services\ExtrasAdmin;
 use EvolutionCMS\eMCP\Services\OAuthBridge;
 use EvolutionCMS\eMCP\Services\ScopePolicy;
+use EvolutionCMS\eMCP\Services\SecurityPolicy;
 use EvolutionCMS\eMCP\Support\JsonRpcPayload;
 use EvolutionCMS\eMCP\Support\TransportError;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +17,8 @@ use Illuminate\Http\Request;
 class EnsureMcpScopes
 {
     public function __construct(
-        private readonly ScopePolicy $scopePolicy
+        private readonly ScopePolicy $scopePolicy,
+        private readonly SecurityPolicy $securityPolicy = new SecurityPolicy()
     ) {
     }
 
@@ -49,17 +51,25 @@ class EnsureMcpScopes
         // Deny by default: unknown methods require admin scope unless explicitly mapped.
         $requiredScope = $requiredScope ?? 'mcp:admin';
 
+        // For the check of the tool the server really runs (McpManagerController), here or in a worker.
+        $request->attributes->set(JsonRpcPayload::GRANTED_SCOPES, $this->scopePolicy->requestScopes($request));
+
         $toolName = JsonRpcPayload::toolName($request);
         $toolScopes = $toolName === null ? [] : $this->scopePolicy->resolveToolScopes($toolName, JsonRpcPayload::toolArguments($request));
-        // ExtrasAdmin checks these again; asking for all of them now lets an OAuth client get them in one approval.
-        // Tokens keep its answer, which lists them all, and its audit log.
-        if ($oauth && ExtrasAdmin::handles($method)) {
+        // ExtrasAdmin checks these itself, behind the rate limit and with an audit entry. Only a client stopped here
+        // for the admin scope hears about all of them now, to get them in one approval.
+        if ($oauth && ExtrasAdmin::handles($method) && !$this->scopePolicy->requestHasScope($request, $requiredScope)) {
             $toolScopes = [...$toolScopes, ...$this->scopePolicy->resolveExtrasScopes(substr($method, strlen('admin/extras/')))];
         }
         $missing = array_values(array_filter(array_unique([$requiredScope, ...$toolScopes]),
             fn(string $scope): bool => !$this->scopePolicy->requestHasScope($request, $scope)));
         if ($missing !== []) {
-            return $this->denied($request, $missing, $oauth);
+            // No scope would help here: do not send an OAuth client to ask for one.
+            if ($toolName !== null && $this->securityPolicy->isToolDenied($serverHandle, $toolName, JsonRpcPayload::toolArguments($request))) {
+                return TransportError::response($request, 403, 'tool_denied', 'Tool denied by policy');
+            }
+
+            return self::denied($request, $missing);
         }
         $request->attributes->set('emcp.required_scope', $requiredScope);
 
@@ -69,9 +79,9 @@ class EnsureMcpScopes
     /**
      * @param  non-empty-array<int, string>  $missing
      */
-    private function denied(Request $request, array $missing, bool $oauth): JsonResponse
+    public static function denied(Request $request, array $missing): JsonResponse
     {
-        $headers = $oauth ? OAuthBridge::insufficientScope($request, $missing) : [];
+        $headers = $request->attributes->get('emcp.auth.mode') === 'oauth' ? OAuthBridge::insufficientScope($request, $missing) : [];
 
         return TransportError::response($request, 403, 'scope_denied', "Scope denied: this call requires the [{$missing[0]}] scope.", $headers);
     }

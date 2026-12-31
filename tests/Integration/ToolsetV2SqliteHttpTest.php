@@ -116,7 +116,7 @@ do {
     $cursor = $page->nextCursor ?? null;
 } while ($cursor !== null);
 $coreTools = array_filter(array_keys($tools), static fn($name) => str_starts_with($name, 'evo.'));
-check(count($coreTools) === 14 && array_diff($contract['canonical_tools'], $coreTools) === [], 'Exact canonical 14 tools');
+check(count($coreTools) === 16 && array_diff($contract['canonical_tools'], $coreTools) === [], 'Exact canonical 16 tools');
 foreach ($coreTools as $name) {
     $tool = $tools[$name];
     $properties = (array)$tool->inputSchema->properties;
@@ -127,7 +127,7 @@ foreach ($coreTools as $name) {
         check(isset($properties[$key]), "{$name}: unknown required parameter {$key}");
     }
     check(($tool->outputSchema->type ?? null) === 'object', "{$name}: missing outputSchema");
-    check(($tool->annotations->readOnlyHint ?? null) === !str_starts_with($name, 'evo.write.'), "{$name}: readOnlyHint mismatch");
+    check(($tool->annotations->readOnlyHint ?? null) === !(str_starts_with($name, 'evo.write.') || $name === 'evo.settings'), "{$name}: readOnlyHint mismatch");
 }
 check(in_array('limit', $tools['evo.content.search']->inputSchema->required, true), 'search advertises required limit');
 
@@ -280,6 +280,105 @@ try {
         call($url, $admin, $tools, 'evo.write.content.update', ['id' => $startId, 'fields' => ['published' => false]], 'cannot be unpublished');
     }
 
+    // Schedule: ISO dates, the list of what is waiting, and creation for later.
+    $offset = (int)$db->query("SELECT setting_value FROM evo_system_settings WHERE setting_name = 'server_offset_time'")->fetchColumn();
+    $later = time() + 7200;
+    $write(['published' => true], []);
+    $write(['pub_date' => gmdate('Y-m-d\\TH:i:s\\Z', $later), 'unpub_date' => gmdate('Y-m-d\\TH:i:s\\Z', $later + 60)], []);
+    check((int)$row()['pub_date'] === $later + $offset && (int)$row()['published'] === 0, 'A future ISO date is stored and hides the document until then');
+    $waiting = $read('search', ['limit' => 50, 'parent' => $root, 'scheduled' => true]);
+    ids($waiting, [$anchor], 'search scheduled=true');
+    check(strtotime($waiting->items[0]->publish_at) === $later && strtotime($waiting->items[0]->unpublish_at) === $later + 60, 'publish_at and unpublish_at are real moments');
+    $write(['pub_date' => '2027-02-31'], [], 'ISO 8601');
+    $write(['pub_date' => 0, 'unpub_date' => 0], []);
+    ids($read('search', ['limit' => 50, 'parent' => $root, 'scheduled' => true]), [], 'Cleared dates leave the schedule');
+    run($db, 'INSERT INTO evo_role_permissions (role_id,permission) VALUES (?,?)', [$role, 'new_document']);
+    $draft = ['parent' => $other, 'fields' => ['pagetitle' => 'Scheduled ' . $anchor, 'pub_date' => gmdate('Y-m-d\\TH:i:s\\Z', $later)]];
+    $scheduled = call($url, $editor, $tools, 'evo.write.content.create', $draft);
+    $stored = run($db, 'SELECT published,pub_date FROM evo_site_content WHERE id=?', [$scheduled->item->id])->fetch(PDO::FETCH_ASSOC);
+    check((int)$stored['published'] === 0 && abs((int)$stored['pub_date'] - $later - $offset) < 60, 'A document created for later is not published at once: ' . json_encode($stored));
+    run($db, 'DELETE FROM evo_role_permissions WHERE role_id=? AND permission=?', [$role, 'publish_document']);
+    call($url, $editor, $tools, 'evo.write.content.create', $draft, 'publish_document');
+
+    // Logs: each type under its own permission, credentials and mail bodies left out.
+    $listed = static fn(): array => array_map(static fn(object $tool): string => $tool->name, rpc($url, $editor, 'tools/list', (object)[])->result->tools);
+    check(array_intersect($listed(), ['evo.logs', 'evo.settings']) === [], 'Logs and settings are hidden without their permissions');
+    call($url, $editor, $tools, 'evo.logs', ['type' => 'manager'], 'permission');
+    run($db, 'INSERT INTO evo_role_permissions (role_id,permission) VALUES (?,?)', [$role, 'logs']);
+    check(in_array('evo.logs', $listed(), true) && !in_array('evo.settings', $listed(), true), 'The logs permission lists evo.logs only');
+    $entries = call($url, $editor, $tools, 'evo.logs', ['type' => 'manager', 'user' => 'emcp-fixture-' . $user, 'action' => 5, 'limit' => 5]);
+    check($entries->meta->count > 0 && $entries->items[0]->user->id === $user, 'Manager log filtered by user and action');
+    call($url, $editor, $tools, 'evo.logs', ['type' => 'events'], 'view_eventlog');
+    call($url, $admin, $tools, 'evo.logs', ['type' => 'manager', 'level' => 'error'], 'does not apply');
+
+    $marker = 'emcpfixture' . $anchor;
+    $event = static function (int $type, string $text) use ($db, $marker, $offset): int {
+        run($db, 'INSERT INTO evo_event_log (eventid,createdon,type,user,usertype,source,description) VALUES (0,?,?,0,0,?,?)', [time() + $offset, $type, $marker, $text]);
+
+        return (int)$db->lastInsertId();
+    };
+    $failed = $event(3, '<h3>Boom ' . $marker . '</h3><table><tr><td>REQUEST_URI</td><td>https://site.test/?token=hunter2secret&amp;page=2</td></tr></table>' . str_repeat('<p>frame</p>', 100));
+    $mail = $event(4, 'Mail sent' . "\n<!-- EvolutionCMS mail body: " . base64_encode('https://site.test/reset-link') . ' -->');
+    $events = call($url, $admin, $tools, 'evo.logs', ['type' => 'events', 'search' => $marker, 'from' => gmdate('Y-m-d\\TH:i:s\\Z', time() - 60)]);
+    ids($events, [$mail, $failed], 'Events newest first');
+    check($events->items[1]->text_truncated && abs(strtotime($events->items[1]->time) - time()) < 60, 'An event in the list is an excerpt with its real time');
+    ids(call($url, $admin, $tools, 'evo.logs', ['type' => 'events', 'search' => $marker, 'level' => 'error']), [$failed], 'Events by level');
+    $full = call($url, $admin, $tools, 'evo.logs', ['type' => 'events', 'id' => $failed])->items[0];
+    check(!$full->text_truncated && str_contains($full->text, 'REQUEST_URI: https://site.test/?token=[redacted]&page=2'), 'Full text without markup and credentials: ' . $full->text);
+    check(!str_contains(json_encode(call($url, $admin, $tools, 'evo.logs', ['type' => 'events', 'id' => $mail])), base64_encode('https://site.test/reset-link')), 'The mail body stays out');
+
+    // A search sees what the caller sees: masked values and mail bodies must not decide what it finds.
+    $search = static fn(string $text, array $more = []): object => call($url, $admin, $tools, 'evo.logs', ['type' => 'events', 'search' => $text] + $more);
+    ids($search($marker . "\nREQUEST_URI: https://site.test"), [$failed], 'Search in the text without markup');
+    ids($search('BOOM ' . $marker, ['level' => 'error']), [$failed], 'Search ignores case');
+    foreach (['hunter2secret', 'hunter2', substr(base64_encode('https://site.test/reset-link'), 0, 12), 'EvolutionCMS mail body'] as $hidden) {
+        ids($search($hidden), [], "Hidden text {$hidden} finds nothing");
+    }
+    ids($search($marker, ['limit' => 1]), [$mail], 'First page of a search');
+    ids($search($marker, ['limit' => 1, 'offset' => 1]), [$failed], 'Second page of a search');
+    check($search($marker)->meta->truncated === false, 'A complete search says so');
+    run($db, 'INSERT INTO evo_manager_log (timestamp,internalKey,username,action,itemid,itemname,message,ip,useragent) VALUES (?,?,?,?,?,?,?,?,?)',
+        [time(), $user, 'fixture', 5, '1', $marker, 'Call with api_key=hunter2manager', '127.0.0.1', '']);
+    check(call($url, $admin, $tools, 'evo.logs', ['type' => 'manager', 'search' => $marker])->meta->count === 1, 'Manager log search');
+    ids(call($url, $admin, $tools, 'evo.logs', ['type' => 'manager', 'search' => 'hunter2m']), [], 'A masked value in the manager log finds nothing');
+    $db->beginTransaction();
+    for ($i = 0; $i < 2001; $i++) {
+        $event(1, 'filler');
+    }
+    $db->commit();
+    ids($search($marker . "\nREQUEST_URI: https://site.test"), [], 'Beyond the search limit');
+    check($search($marker . "\nREQUEST_URI: https://site.test")->meta->truncated === true, 'A search that stopped early says so');
+    ids($search($marker . "\nREQUEST_URI: https://site.test", ['level' => 'error']), [$failed], 'Other filters narrow what is searched');
+
+    // Settings: reading needs no write scope, a call with set does.
+    run($db, 'INSERT INTO evo_role_permissions (role_id,permission) VALUES (?,?)', [$role, 'settings']);
+    run($db, 'UPDATE evo_emcp_tokens SET scopes=? WHERE user_id=?', ['["mcp:read","mcp:call"]', $user]);
+    $config = call($url, $editor, $tools, 'evo.settings', []);
+    check($config->item->system->database->driver === 'sqlite' && $config->item->system->database->table_prefix === 'evo_', 'System state');
+    check($config->item->settings->site_name->writable === true, 'site_name is writable');
+    call($url, $editor, $tools, 'evo.settings', ['set' => ['site_name' => 'Refused']], 'mcp:write');
+    run($db, "INSERT OR REPLACE INTO evo_system_settings (setting_name,setting_value) VALUES ('smtppw','c2VjcmV0')");
+    run($db, "INSERT OR REPLACE INTO evo_system_settings (setting_name,setting_value) VALUES ('shop_gateway_login','merchant-4711')");
+    foreach (['by name' => ['names' => ['smtppw', 'shop_gateway_login', 'emailsender', 'site_name']], 'in the full list' => []] as $case => $arguments) {
+        $answer = call($url, $admin, $tools, 'evo.settings', $arguments);
+        foreach (['smtppw', 'shop_gateway_login', 'emailsender'] as $closed) {
+            $entry = $answer->item->settings->$closed;
+            check($entry->value === null && $entry->readable === false && $entry->writable === false, "{$closed} {$case} shows its name only");
+        }
+        check(!str_contains(json_encode($answer), 'merchant-4711') && !str_contains(json_encode($answer), 'c2VjcmV0'), "No closed value {$case}");
+        check(is_string($answer->item->settings->site_name->value), "site_name {$case} is readable");
+    }
+    run($db, "DELETE FROM evo_system_settings WHERE setting_name IN ('shop_gateway_login','smtppw')");
+    $setting = static fn(string $name): string => (string)run($db, 'SELECT setting_value FROM evo_system_settings WHERE setting_name=?', [$name])->fetchColumn();
+    $siteName = $setting('site_name');
+    foreach (['upload_files' => 'php', 'smtp_host' => 'mail.test', 'allow_eval' => 'always', 'ALLOW_EVAL' => 'always', 'Site_Name' => 'x', 'unknown_one' => '1', 'site_start' => 99999999, 'site_status' => 'maybe'] as $name => $value) {
+        call($url, $admin, $tools, 'evo.settings', ['set' => ['site_name' => 'Partly', $name => $value]], $name);
+        check($setting('site_name') === $siteName, "A refused {$name} stores nothing");
+    }
+    $changed = call($url, $admin, $tools, 'evo.settings', ['set' => ['site_name' => 'Renamed ' . $anchor]])->item->changed;
+    check($changed->site_name->from === $siteName && $setting('site_name') === 'Renamed ' . $anchor, 'A change returns the previous value');
+    call($url, $admin, $tools, 'evo.settings', ['set' => ['site_name' => $siteName]]);
+
     // Exercise one successful call for each remaining tool, using only disposable CMS records.
     $read('search', ['limit' => 5, 'parent' => $root, 'with_tvs' => [$name1]]);
     ids($read('search', ['limit' => 50, 'parent' => $root, 'deleted' => true]), [$trashed], 'search deleted=true lists trashed documents');
@@ -296,4 +395,4 @@ try {
     run($db, 'DELETE FROM evo_emcp_tokens WHERE user_id=?', [$user]);
 }
 
-echo "Toolset v2 HTTP checks passed: 14 schemas, migration, visibility, rollback and publication permissions.\n";
+echo "Toolset v2 HTTP checks passed: 16 schemas, migration, visibility, rollback, publication permissions, schedule, logs and settings.\n";
